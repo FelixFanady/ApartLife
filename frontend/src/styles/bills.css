@@ -1,0 +1,200 @@
+/* ---------- Halaman Tagihan ---------- */
+.bills { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+
+/* Ringkasan */
+.bills-hero { display: grid; gap: 18px; padding: 22px; }
+.bills-total { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin: 4px 0 16px; }
+.bills-hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bills-hero-stats .hero-stat {
+  width: 100%;
+  text-align: left;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+}
+.bills-hero-stats .hero-stat.on { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.35); }
+
+/* Filter */
+.chips.scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -18px;
+  padding: 2px 18px;
+}
+.chips.scroll::-webkit-scrollbar { display: none; }
+.chips.scroll .chip { flex: none; display: inline-flex; align-items: center; }
+.chip-count {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.chip[aria-pressed='true'] .chip-count { background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+/* Daftar per bulan */
+.bill-group { display: grid; gap: 10px; }
+.bill-group-head { font-size: 13px; font-weight: 700; color: var(--muted); padding: 0 4px; }
+.bill-row {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid transparent;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.bill-row:hover { border-color: var(--line-strong); }
+.bill-row.selected { border-color: var(--green-600); box-shadow: 0 0 0 3px var(--green-100); }
+
+.due-warning { color: var(--warning); font-weight: 600; }
+.due-danger { color: var(--danger); font-weight: 600; }
+
+/* Warna ikon per jenis tagihan */
+.row-icon.ti-water { background: var(--info-bg); color: var(--info); border-color: #d3e2f3; }
+.row-icon.ti-electricity_token { background: var(--warning-bg); color: var(--warning); border-color: #f5e0c2; }
+.row-icon.ti-laundry { background: #f1ecfb; color: #6b4bb8; border-color: #e3daf6; }
+.row-icon.ti-card_replacement,
+.row-icon.ti-permit_deposit { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); }
+
+/* Panel detail: bottom sheet di mobile */
+.bill-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 24px 24px 0 0;
+  padding: 10px 18px calc(24px + env(safe-area-inset-bottom));
+  box-shadow: var(--shadow-lg);
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 0.25s ease, visibility 0.25s;
+}
+.bill-panel.open { transform: none; visibility: visible; }
+.sheet-handle { width: 40px; height: 5px; border-radius: var(--r-pill); background: var(--line-strong); margin: 0 auto 14px; }
+
+.bill-detail { gap: 14px; }
+.detail-label { font-size: 13px; font-weight: 700; }
+.bill-amount {
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.kv { margin: 0; display: grid; gap: 10px; }
+.kv div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 700; }
+.breakdown { display: grid; gap: 8px; margin-top: 10px; font-size: 14px; }
+
+.pay-box {
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: var(--green-50);
+  border: 1px solid var(--green-100);
+  display: grid;
+  gap: 8px;
+}
+.va { font-size: 18px; font-weight: 800; letter-spacing: 0.04em; color: var(--green-900); }
+
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.dropzone:hover,
+.dropzone.has-file { border-color: var(--green-400); background: var(--green-50); }
+.dropzone.has-file { border-style: solid; }
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; }
+.timeline li { display: flex; gap: 12px; position: relative; padding-bottom: 18px; }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 26px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--line);
+}
+.timeline li.done::before { background: var(--green-600); }
+.tl-dot {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line-strong);
+  background: var(--surface);
+  color: #fff;
+}
+.timeline .done .tl-dot { background: var(--green-600); border-color: var(--green-600); }
+.timeline .current .tl-dot { border-color: var(--warning); box-shadow: 0 0 0 4px var(--warning-bg); }
+.tl-title { font-weight: 700; font-size: 14px; }
+
+/* ---------- Desktop ---------- */
+@media (min-width: 1024px) {
+  .bills { gap: 20px; align-items: start; }
+  .bills.has-panel { grid-template-columns: minmax(0, 1fr) 400px; }
+  .bills > .full { grid-column: 1 / -1; }
+
+  .bills-hero { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; gap: 28px; padding: 28px; }
+  .bills-total { font-size: 44px; margin-bottom: 20px; }
+  .bills-hero-stats { grid-template-columns: 1fr; }
+  .bills-hero-stats .hero-stat { flex-direction: row; align-items: center; }
+
+  .chips.scroll { margin: 0; padding: 0; flex-wrap: wrap; }
+
+  .bill-panel {
+    position: sticky;
+    top: 96px;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+    max-height: none;
+    overflow: visible;
+    transform: none;
+    visibility: visible;
+    border-radius: var(--r-lg);
+    padding: 22px;
+    box-shadow: var(--shadow-sm);
+    transition: none;
+    display: none;
+  }
+  .bill-panel.open { display: block; animation: panel-in 0.22s ease; }
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bill-panel.open { animation: none; }
+}

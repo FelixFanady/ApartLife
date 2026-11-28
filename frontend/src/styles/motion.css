@@ -1,0 +1,143 @@
+/* ---------- Animasi hover ----------
+   Hanya untuk elemen yang bisa dipencet. Efek gerak (transform) mati otomatis
+   kalau pengguna menyalakan "kurangi animasi"; perubahan warna tetap jalan.
+   File ini dimuat paling akhir di main.tsx supaya aturan transition-nya menang. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --t-fast: 160ms;
+  --t-med: 240ms;
+}
+
+/* Transisi dasar */
+.btn,
+.icon-btn,
+.chip,
+.side-link,
+.bottom-nav a,
+.qa,
+.hero-stat,
+.nominal,
+.slot,
+.date-chip,
+.opt,
+.tile,
+.segmented button,
+.svc-switch-btn,
+.svc-menu-item,
+.mini-row,
+.record-row,
+.contact,
+.sos-btn,
+.ann-row,
+.upload,
+.dropzone,
+a.row,
+.bill-row,
+.item-card,
+.fac-card {
+  transition:
+    background-color var(--t-fast) ease,
+    border-color var(--t-fast) ease,
+    color var(--t-fast) ease,
+    box-shadow var(--t-med) var(--ease-out),
+    transform var(--t-med) var(--ease-out);
+}
+.icon-btn svg,
+.side-link svg,
+.qa .row-icon,
+.hero-stat-icon,
+.fac-cover-icon,
+.sos-icon,
+.upload .row-icon,
+.dropzone .row-icon,
+.svc-menu-item .row-icon,
+.contact .tile-icon,
+.bill-row .row-icon,
+.item-head .tile-icon {
+  transition: transform var(--t-med) var(--ease-out), background-color var(--t-fast) ease;
+}
+.bar { transition: height 0.4s ease, transform var(--t-med) var(--ease-out), background-color var(--t-fast) ease; }
+.link { transition: color var(--t-fast) ease; text-decoration: underline transparent; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.ann-list { overflow: hidden; }
+
+/* ---------- Perubahan warna (semua perangkat dengan kursor) ---------- */
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover { box-shadow: 0 6px 16px rgba(14, 59, 50, 0.24); }
+  .btn-soft:not(:disabled):hover { background: var(--green-200); }
+  .btn-ghost:not(:disabled):hover { border-color: var(--line-strong); }
+
+  .icon-btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+  .chip:not([aria-pressed='true']):hover { border-color: var(--green-400); color: var(--green-900); }
+  .bottom-nav a:not(.active):hover { color: var(--green-900); border-color: var(--green-400); }
+
+  .nominal:not([aria-pressed='true']):hover,
+  .slot:not(:disabled):not([aria-pressed='true']):hover,
+  .date-chip:not([aria-pressed='true']):hover,
+  .segmented button:not([aria-pressed='true']):hover { border-color: var(--green-400); background: var(--green-50); }
+
+  .svc-switch-btn:hover { border-color: var(--line-strong); box-shadow: var(--shadow-md); }
+  .mini-row:is(button):hover,
+  .record-row:hover { background: var(--surface-2); }
+  .ann-row:hover { background: var(--surface-2); }
+  .contact:hover { background: var(--surface-2); }
+  .contact:hover .contact-call { background: var(--green-200); }
+  .link:hover { text-decoration-color: currentColor; }
+}
+
+/* ---------- Gerak (hanya kalau pengguna tidak minta kurangi animasi) ---------- */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Tombol & chip naik sedikit */
+  .btn:not(:disabled):hover,
+  .chip:hover,
+  .nominal:hover,
+  .slot:not(:disabled):hover,
+  .date-chip:hover,
+  .tile:hover,
+  .opt:hover,
+  .svc-switch-btn:hover { transform: translateY(-1px); }
+  .btn:not(:disabled):active { transform: scale(0.98); }
+
+  /* Ikon di tombol bulat */
+  .icon-btn[aria-label='Notifikasi']:hover svg { animation: bell-ring 0.6s var(--ease-out); }
+  .icon-btn[aria-label^='Tutup']:hover svg,
+  .bp-close:hover svg { transform: rotate(90deg); }
+  .bp-close svg { transition: transform var(--t-med) var(--ease-out); }
+
+  /* Sidebar: ikon bergeser sedikit ke kanan */
+  .side-link:not(.active):hover svg:first-child { transform: translateX(3px); }
+
+  /* Menu bawah HP */
+  .bottom-nav a:not(.active):hover { transform: translateY(-2px); }
+
+  /* Kartu yang bisa dipencet: naik + bayangan */
+  .qa:hover,
+  a.row:hover,
+  .bill-row:hover,
+  .item-card:has(button.item-head:hover),
+  .sos-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .qa:hover .row-icon,
+  .bill-row:hover .row-icon,
+  .item-card:has(button.item-head:hover) .tile-icon { transform: scale(1.08); }
+
+  .fac-card:not(:disabled):hover .fac-cover-icon,
+  .sos-btn:hover .sos-icon { transform: scale(1.08); }
+
+  .hero-stat:hover { transform: translateY(-2px); }
+  .hero-stat:hover .hero-stat-icon { transform: scale(1.08); }
+
+  .svc-menu-item:hover .row-icon,
+  .contact:hover .tile-icon { transform: scale(1.06); }
+
+  .upload:hover .row-icon,
+  .dropzone:hover .row-icon { transform: translateY(-2px); }
+
+  /* Grafik batang yang bisa dipilih */
+  .bar-col.clickable:hover .bar { transform: translateY(-3px); }
+}
+
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-14deg); }
+  45% { transform: rotate(10deg); }
+  70% { transform: rotate(-6deg); }
+}

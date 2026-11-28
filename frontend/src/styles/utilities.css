@@ -1,0 +1,182 @@
+/* ---------- Halaman Utilitas ---------- */
+.util { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+
+.util-top { display: grid; gap: 14px; }
+.util-tabs {
+  display: inline-flex;
+  justify-self: start;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-sm);
+}
+.util-tabs button {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--muted);
+  transition: background 0.15s, color 0.15s;
+}
+.util-tabs button[aria-selected='true'] { background: var(--green-900); color: #fff; }
+
+/* Hero */
+.util-hero { display: grid; gap: 20px; padding: 22px; align-content: space-between; }
+.util-big { font-size: 46px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; margin: 8px 0 12px; }
+.util-big span { font-size: 18px; font-weight: 700; opacity: 0.7; margin-left: 6px; letter-spacing: 0; }
+.util-hero-icon {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.1);
+}
+.delta.down { color: #9fe0bd; }
+.delta.up { color: #f3c37a; }
+.util-hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.util-hero-stats .hero-stat { flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px; }
+.util-hero-stats .hero-stat-val { font-size: 14px; }
+
+/* Meter */
+.util-meter { display: flex; flex-direction: column; gap: 16px; }
+.util-meter .card-head,
+.util-side .card-head,
+.util-chart .card-head { margin-bottom: 0; }
+.odometer { display: flex; align-items: center; gap: 5px; }
+.odometer .digit {
+  flex: 1;
+  max-width: 46px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--green-800), var(--green-950));
+  color: #fff;
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.odometer .digit.dim { color: rgba(255, 255, 255, 0.3); }
+.odo-unit { margin-left: 8px; font-weight: 700; color: var(--muted); }
+.meter-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); }
+.meter-pair > div { padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); display: grid; gap: 2px; color: var(--ink); }
+.meter-pair span { font-size: 12px; color: var(--muted); }
+.meter-pair b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.meter-foot {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: auto;
+}
+
+/* Grafik */
+.util-chart { display: flex; flex-direction: column; gap: 14px; }
+.chart-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+/* Token / tagihan air */
+.util-side { display: flex; flex-direction: column; gap: 14px; }
+.stat-icon.util-bolt,
+.row-icon.util-bolt { background: var(--warning-bg); color: var(--warning); border-color: #f5e0c2; }
+.stat-icon.util-drop { background: var(--info-bg); color: var(--info); }
+.nominal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nominal {
+  padding: 10px 4px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  font-weight: 800;
+  font-size: 14px;
+  transition: background 0.15s, border-color 0.15s;
+}
+.nominal:hover { border-color: var(--green-400); }
+.nominal span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.nominal[aria-pressed='true'] { background: var(--green-900); border-color: var(--green-900); color: #fff; }
+.nominal[aria-pressed='true'] span { color: rgba(255, 255, 255, 0.72); }
+.sum { display: grid; gap: 8px; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); font-size: 14px; }
+
+/* Riwayat meter */
+.table th.num,
+.table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.table tr.clickable { cursor: pointer; }
+.table tr.clickable:hover td { background: var(--surface-2); }
+.table tr.sel td { background: var(--green-50); }
+.table tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--green-600); }
+.util-records .mobile-list { gap: 0; }
+.record-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 10px;
+  border-radius: var(--r-sm);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.record-row:last-child { border-bottom: none; }
+.record-row.sel { background: var(--green-50); }
+
+/* Riwayat token */
+.token-code { font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
+.token-row .row-end { gap: 6px; }
+
+/* ---------- Desktop ---------- */
+@media (min-width: 1024px) {
+  .util { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .util > * { grid-column: 1 / -1; }
+  .util-top { grid-template-columns: 1fr auto; align-items: end; }
+  .util-tabs { justify-self: end; }
+
+  .util-hero { grid-column: span 7; padding: 28px; align-self: stretch; }
+  .util-big { font-size: 60px; }
+  .util-hero-stats { gap: 10px; }
+  .util-hero-stats .hero-stat { flex-direction: row; align-items: center; padding: 12px; }
+  .util-hero-stats .hero-stat-val { font-size: 15px; }
+
+  .util-meter { grid-column: span 5; align-self: stretch; }
+  .util-main { grid-column: span 8; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  .util-aside { grid-column: span 4; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Mobile: kedua kolom "dilebur" ke grid utama, lalu riwayat diletakkan paling bawah */
+@media (max-width: 1023.98px) {
+  .util-main,
+  .util-aside { display: contents; }
+  .util-records { order: 1; }
+  .util-history { order: 2; }
+}

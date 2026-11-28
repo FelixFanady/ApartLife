@@ -1,0 +1,42 @@
+/* ---------- Teknisi ---------- */
+/* Kartu, papan angka, dan riwayat memakai gaya laundry.css; di sini hanya tambahannya. */
+
+.tk-board { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tk-board .lq-tile.danger b { color: var(--danger); }
+
+.tk-card-head { display: flex; align-items: flex-start; gap: 12px; }
+.tk-title { font-size: 16px; font-weight: 800; line-height: 1.3; }
+.tk-when { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.tk-card.urgent { border-color: #f2c9c6; }
+.tk-card.urgent.sel { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
+
+/* Kotak jadwal di kartu hijau */
+.tk-slot b { font-size: 22px; letter-spacing: 0; }
+
+/* Jadwal hari ini */
+.tk-agenda-time { width: 92px; flex: none; font-size: 13px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tk-agenda-time span { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+
+.tk-urgent-tag { font-size: 11px; font-weight: 700; color: var(--danger); margin-left: 8px; }
+.tk-note { margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Konfirmasi penyelesaian */
+.tk-confirm { display: grid; gap: 12px; padding: 14px; border-radius: var(--r-md); background: var(--green-50); border: 1px solid var(--green-100); }
+.tk-confirm .input input[type='time'] { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-weight: 700; color: var(--ink); }
+.tk-photos { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tk-photos .proof { height: 110px; }
+
+/* HP: tombol turun ke bawah judul supaya judul tidak terjepit */
+@media (max-width: 639.98px) {
+  .tk-agenda .lq-row { flex-wrap: wrap; align-items: flex-start; }
+  .tk-agenda .tk-agenda-time { width: 56px; }
+  .tk-agenda .row-main { flex: 1 1 calc(100% - 68px); }
+  .tk-agenda .lq-row > .btn { margin-left: 68px; }
+}
+
+@media (min-width: 768px) {
+  .tk-board { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+}
+@media (hover: hover) {
+  .tk-card.urgent:hover { border-color: #e9aaa5; }
+}

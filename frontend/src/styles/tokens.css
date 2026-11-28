@@ -1,0 +1,56 @@
+/* HunianHub design tokens
+   Warna diambil dari referensi Login (hijau tua + off-white),
+   gaya komponen dari referensi app (kartu bulat, nav pill). */
+:root {
+  /* Brand green */
+  --green-950: #0a2c25;
+  --green-900: #0e3b32; /* tombol utama, nav aktif */
+  --green-800: #154a3f;
+  --green-700: #1f5e50;
+  --green-600: #2d7564;
+  --green-400: #6fa894;
+  --green-200: #c4ddd3;
+  --green-100: #dcebe5; /* chip terpilih */
+  --green-50: #eef5f1;
+
+  /* Neutral */
+  --bg: #f3f3ef;
+  --surface: #ffffff;
+  --surface-2: #f8f8f5;
+  --ink: #13201c;
+  --ink-2: #3a4742;
+  --muted: #6c7772;
+  --line: #e4e4de;
+  --line-strong: #d3d4cc;
+
+  /* Status */
+  --success: #1e9a5a;
+  --success-bg: #e4f5ec;
+  --danger: #d0443e;
+  --danger-bg: #fbe9e8;
+  --warning: #d9841a;
+  --warning-bg: #fcf1e2;
+  --info: #2e6fb5;
+  --info-bg: #e6eff9;
+
+  /* Shape */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(14, 59, 50, 0.06);
+  --shadow-md: 0 6px 20px rgba(14, 59, 50, 0.08);
+  --shadow-lg: 0 18px 40px rgba(14, 59, 50, 0.14);
+
+  /* Type */
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Layout */
+  --sidebar-w: 256px;
+  --topbar-h: 72px;
+  --content-max: 1440px;
+}
