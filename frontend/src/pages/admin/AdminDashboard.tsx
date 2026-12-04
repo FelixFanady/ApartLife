@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { Icon } from '@/components/Icon'
 import { Badge, BarChart, ListRow, SectionHead, SegmentBar, StatTile } from '@/components/ui'
 import { adminStats as s, collectionTrend, ticketStatus, tickets } from '@/data/mock'
 
@@ -15,26 +14,19 @@ export default function AdminDashboard() {
         <span className="text-sm text-muted">Sabtu, 28 Nov 2026</span>
       </div>
 
-      {s.activeAlerts > 0 && (
-        <Link to="/app/darurat" className="row" style={{ background: 'var(--danger-bg)', boxShadow: 'none' }}>
-          <span className="row-icon" style={{ background: 'var(--danger)', color: '#fff', borderColor: 'transparent' }}>
-            <Icon name="alert" />
-          </span>
-          <div className="row-main">
-            <div className="row-title" style={{ color: 'var(--danger)' }}>
-              {s.activeAlerts} panggilan darurat aktif
-            </div>
-            <div className="row-sub">Medis · Unit B-1503 · 2 menit lalu · Ditangani Joko P.</div>
-          </div>
-          <Icon name="chevronRight" />
-        </Link>
-      )}
-
       <div className="grid-4">
-        <StatTile icon="building" value={`${s.totalUnits}`} label="Total unit" link />
-        <StatTile icon="users" value={s.residents.toLocaleString('id-ID')} label="Penghuni" link />
-        <StatTile icon="receipt" value={`${s.outstanding}`} label="Tagihan belum lunas" link />
-        <StatTile icon="wrench" value={`${s.openTickets}`} label="Tiket maintenance" link />
+        <Link to="/app/unit">
+          <StatTile icon="building" value={`${s.totalUnits}`} label="Total unit" link />
+        </Link>
+        <Link to="/app/pengguna">
+          <StatTile icon="users" value={s.residents.toLocaleString('id-ID')} label="Penghuni" link />
+        </Link>
+        <Link to="/app/tagihan">
+          <StatTile icon="receipt" value={`${s.outstanding}`} label="Tagihan belum lunas" link />
+        </Link>
+        <Link to="/app/maintenance">
+          <StatTile icon="wrench" value={`${s.openTickets}`} label="Tiket maintenance" link />
+        </Link>
       </div>
 
       <div className="dash-grid">
@@ -44,9 +36,7 @@ export default function AdminDashboard() {
               <div className="h-card">Invoice lunas per bulan</div>
               <div className="text-xs text-muted">Garis oranye = rata-rata</div>
             </div>
-            <button className="chip">
-              6 bulan <Icon name="chevronDown" size={14} />
-            </button>
+            <span className="chip">6 bulan</span>
           </div>
           <BarChart data={collectionTrend} unit="inv" />
         </section>

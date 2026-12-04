@@ -3,71 +3,77 @@ import { Icon, type IconName } from '@/components/Icon'
 import { Badge, BarChart, ListRow, SectionHead, StatTile, rupiah } from '@/components/ui'
 import { Stepper } from '@/components/PageKit'
 import {
-  announcementTone,
-  announcements,
-  bookings,
   electricityUsage,
+  facilities,
   invoiceTypeLabel,
-  invoices,
-  laundryOrders,
-  laundryService,
-  laundryStatus,
-  laundrySteps,
-  packages,
+  residentAccessCards,
   ticketStatus,
-  tickets,
   unit,
+  useFacilityBookings,
+  useInvoices,
+  useTokenPurchases,
+  waterUsage,
 } from '@/data/mock'
+import { useResidentTickets } from '@/data/resident'
 
-const quick: { to: string; icon: IconName; label: string; danger?: boolean }[] = [
-  { to: '/app/tagihan', icon: 'receipt', label: 'Bayar' },
-  { to: '/app/utilitas', icon: 'bolt', label: 'Token' },
-  { to: '/app/layanan/laundry', icon: 'shirt', label: 'Laundry' },
-  { to: '/app/layanan/fasilitas', icon: 'calendar', label: 'Booking' },
-  { to: '/app/tamu', icon: 'qr', label: 'Tamu' },
+const quick: { to: string; icon: IconName; label: string }[] = [
+  { to: '/app/tagihan', icon: 'receipt', label: 'Tagihan' },
+  { to: '/app/utilitas?tab=electricity', icon: 'bolt', label: 'Token' },
+  { to: '/app/utilitas?tab=water', icon: 'droplet', label: 'Meter Air' },
+  { to: '/app/fasilitas', icon: 'calendar', label: 'Fasilitas' },
   { to: '/app/maintenance', icon: 'wrench', label: 'Lapor' },
-  { to: '/app/kendaraan', icon: 'car', label: 'Kendaraan' },
-  { to: '/app/darurat', icon: 'alert', label: 'Darurat', danger: true },
+  { to: '/app/kartu', icon: 'card', label: 'Kartu RFID' },
 ]
 
 const invoiceIcon: Record<string, IconName> = {
   ipl: 'receipt',
   water: 'droplet',
-  laundry: 'shirt',
   electricity_token: 'bolt',
 }
 
 const ticketSteps = ['open', 'assigned', 'in_progress', 'resolved']
 const ticketStepLabels: Record<string, string> = { open: 'Dilaporkan', assigned: 'Ditugaskan', in_progress: 'Dikerjakan', resolved: 'Selesai' }
 const ticketStepIcons: Record<string, IconName> = { open: 'receipt', assigned: 'user', in_progress: 'wrench', resolved: 'check' }
-const laundryStepIcons: Record<string, IconName> = {
-  order_placed: 'receipt',
-  received: 'box',
-  washing: 'droplet',
-  ironing: 'shirt',
-  ready_for_pickup: 'check',
-  completed: 'sparkle',
-}
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default function ResidentDashboard() {
+  const invoices = useInvoices()
+  const tokens = useTokenPurchases()
+  const bookings = useFacilityBookings()
+  const tickets = useResidentTickets()
+
   const unpaid = invoices.filter((i) => i.payment_status === 'unpaid')
   const unpaidTotal = unpaid.reduce((s, i) => s + i.total_amount, 0)
   const nearestDue = unpaid.map((i) => i.due_date).sort()[0]
-  const waiting = packages.filter((p) => p.status === 'waiting_pickup')
-  const laundry = laundryOrders[0]
-  const booking = bookings[0]
-  const [bookDay, bookRest] = booking.booking_date.split(', ')
-  const [bookDate, bookMonth] = bookRest.split(' ')
-  const ticket = tickets[0]
+
+  const upcomingBooking = bookings
+    .filter((b) => b.status === 'confirmed')
+    .sort((a, b) => (a.booking_date + a.start_time).localeCompare(b.booking_date + b.start_time))[0]
+  const bookingFacility = upcomingBooking ? facilities.find((f) => f.id === upcomingBooking.facility_id) ?? facilities[0] : null
+  const bookingDateObj = upcomingBooking ? new Date(`${upcomingBooking.booking_date}T00:00`) : null
+
+  const activeTicket = tickets.find((t) => ['open', 'assigned', 'in_progress'].includes(t.status)) ?? tickets[0]
   const usageAvg = Math.round(electricityUsage.reduce((s, d) => s + d.value, 0) / electricityUsage.length)
+  const latestWater = waterUsage[waterUsage.length - 1]
 
   const heroStats: { to: string; icon: IconName; value: string; label: string }[] = [
-    { to: '/app/layanan/paket', icon: 'box', value: `${waiting.length} paket`, label: 'Menunggu diambil' },
-    { to: '/app/layanan/fasilitas', icon: 'calendar', value: `${bookDay}, ${booking.start_time}`, label: booking.facility },
-    { to: '/app/maintenance', icon: 'wrench', value: ticketStatus[ticket.status].label, label: 'Tiket maintenance' },
+    { to: '/app/kartu', icon: 'card', value: `${residentAccessCards.length} kartu`, label: `Akses lt. ${unit.floor}` },
+    {
+      to: '/app/fasilitas',
+      icon: 'calendar',
+      value: upcomingBooking && bookingDateObj
+        ? `${bookingDateObj.toLocaleDateString('id-ID', { weekday: 'short' })}, ${upcomingBooking.start_time}`
+        : 'Belum ada',
+      label: bookingFacility?.name ?? 'Booking fasilitas',
+    },
+    {
+      to: '/app/maintenance',
+      icon: 'wrench',
+      value: activeTicket ? ticketStatus[activeTicket.status].label : 'Aman',
+      label: 'Tiket maintenance',
+    },
   ]
 
   return (
@@ -81,7 +87,7 @@ export default function ResidentDashboard() {
               Unit {unit.unit_number}
             </div>
             <div className="text-sm text-muted">
-              {unit.tower_block} · Lantai {unit.floor}
+              Tower {unit.tower_block} · Lantai {unit.floor}
             </div>
           </div>
           <span className="row-icon" style={{ background: 'rgba(255,255,255,.1)', borderColor: 'rgba(255,255,255,.15)', color: '#fff' }}>
@@ -121,13 +127,13 @@ export default function ResidentDashboard() {
       <section className="card home-bills d-only">
         <div className="between">
           <div className="h-card">Tagihan belum dibayar</div>
-          <Badge tone="danger" pill>
+          <Badge tone={unpaid.length ? 'danger' : 'success'} pill>
             {unpaid.length} tagihan
           </Badge>
         </div>
         <div>
           <div className="num-xl">{rupiah(unpaidTotal)}</div>
-          <div className="text-xs text-muted">Jatuh tempo terdekat {fmtDate(nearestDue)}</div>
+          <div className="text-xs text-muted">{nearestDue ? `Jatuh tempo terdekat ${fmtDate(nearestDue)}` : 'Semua tagihan sudah dibayar'}</div>
         </div>
         <div className="list" style={{ gap: 8 }}>
           {unpaid.map((i) => (
@@ -144,7 +150,7 @@ export default function ResidentDashboard() {
           ))}
         </div>
         <Link to="/app/tagihan" className="btn btn-primary btn-block" style={{ marginTop: 'auto' }}>
-          Bayar sekarang
+          {unpaid.length ? 'Bayar sekarang' : 'Lihat riwayat tagihan'}
         </Link>
       </section>
 
@@ -152,7 +158,7 @@ export default function ResidentDashboard() {
       <section className="home-qa">
         <div className="qa-grid">
           {quick.map((q) => (
-            <Link key={q.label} to={q.to} className={`qa ${q.danger ? 'danger' : ''}`}>
+            <Link key={q.label} to={q.to} className="qa">
               <span className="row-icon">
                 <Icon name={q.icon} size={19} />
               </span>
@@ -162,75 +168,97 @@ export default function ResidentDashboard() {
         </div>
       </section>
 
-      {/* Laundry progress */}
+      {/* Kartu akses RFID (Modul A) */}
       <section className="card home-third home-col">
         <div className="card-head">
           <div>
-            <div className="h-card">Laundry</div>
+            <div className="h-card">Kartu akses RFID</div>
             <div className="text-xs text-muted">
-              {laundryService[laundry.service_type]} · {laundry.weight_kg} kg
+              Unit {unit.unit_number} · Akses lantai {unit.floor}
             </div>
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <Badge tone={laundryStatus[laundry.status].tone}>{laundryStatus[laundry.status].label}</Badge>
-            <div className="text-xs text-muted">{rupiah(laundry.total_cost)}</div>
-          </div>
+          <Badge tone="success">{residentAccessCards.length} aktif</Badge>
         </div>
-        <Stepper
-          light
-          steps={laundrySteps}
-          current={laundrySteps.indexOf(laundry.status)}
-          labels={Object.fromEntries(laundrySteps.map((s) => [s, laundryStatus[s].label]))}
-          icons={laundryStepIcons}
-        />
-        <Link to="/app/layanan/laundry" className="btn btn-soft btn-sm btn-block d-only" style={{ marginTop: 'auto' }}>
-          Lacak pesanan
+        <div className="list" style={{ gap: 8 }}>
+          {residentAccessCards.map((c) => (
+            <div key={c.id} className="bill-line">
+              <span className="stat-icon" style={{ width: 34, height: 34 }}>
+                <Icon name="card" size={16} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{c.holder_name}</div>
+                <div className="text-xs text-muted">
+                  UID {c.rfid_uid.slice(0, 4)} •••• · Lt. {c.authorized_floor}
+                </div>
+              </div>
+              <Badge tone="success" pill>
+                Aktif
+              </Badge>
+            </div>
+          ))}
+        </div>
+        <Link to="/app/kartu" className="btn btn-soft btn-sm btn-block d-only" style={{ marginTop: 'auto' }}>
+          Lihat status kartu
         </Link>
       </section>
 
-      {/* Desktop: booking mendatang */}
+      {/* Desktop: booking mendatang (Modul C) */}
       <section className="card home-third home-col d-only">
         <div className="card-head">
           <div>
             <div className="h-card">Booking mendatang</div>
-            <div className="text-xs text-muted">{booking.facility}</div>
+            <div className="text-xs text-muted">{bookingFacility?.name ?? 'Belum ada jadwal'}</div>
           </div>
-          <Badge tone="success">Terkonfirmasi</Badge>
+          {upcomingBooking && <Badge tone="success">Terkonfirmasi</Badge>}
         </div>
-        <div className="row-flex" style={{ gap: 14 }}>
-          <div className="date-tile">
-            <span>{bookDay}</span>
-            <b>{bookDate}</b>
-            <span>{bookMonth}</span>
-          </div>
-          <div>
-            <div className="num-lg">
-              {booking.start_time}–{booking.end_time}
+        {upcomingBooking && bookingDateObj ? (
+          <div className="row-flex" style={{ gap: 14 }}>
+            <div className="date-tile">
+              <span>{bookingDateObj.toLocaleDateString('id-ID', { weekday: 'short' })}</span>
+              <b>{bookingDateObj.getDate()}</b>
+              <span>{bookingDateObj.toLocaleDateString('id-ID', { month: 'short' })}</span>
             </div>
-            <div className="text-xs text-muted">Durasi 1 jam</div>
+            <div>
+              <div className="num-lg">
+                {upcomingBooking.start_time}–{upcomingBooking.end_time}
+              </div>
+              <div className="text-xs text-muted">{bookingFacility?.note}</div>
+            </div>
           </div>
-        </div>
-        <Link to="/app/layanan" className="btn btn-soft btn-sm btn-block" style={{ marginTop: 'auto' }}>
-          Lihat fasilitas
+        ) : (
+          <div className="text-sm text-muted">Belum ada pemesanan fasilitas bersama yang aktif.</div>
+        )}
+        <Link to="/app/fasilitas" className="btn btn-soft btn-sm btn-block" style={{ marginTop: 'auto' }}>
+          {upcomingBooking ? 'Lihat fasilitas' : 'Pesan fasilitas'}
         </Link>
       </section>
 
-      {/* Desktop: status maintenance */}
+      {/* Desktop: status maintenance (Modul C) */}
       <section className="card home-third home-col d-only">
         <div className="card-head">
           <div style={{ minWidth: 0 }}>
             <div className="h-card">Maintenance</div>
-            <div className="text-xs text-muted">{ticket.title}</div>
+            <div className="text-xs text-muted">{activeTicket?.title ?? 'Tidak ada laporan'}</div>
           </div>
-          <Badge tone={ticketStatus[ticket.status].tone}>{ticketStatus[ticket.status].label}</Badge>
+          {activeTicket && <Badge tone={ticketStatus[activeTicket.status].tone}>{ticketStatus[activeTicket.status].label}</Badge>}
         </div>
-        <Stepper light steps={ticketSteps} current={ticketSteps.indexOf(ticket.status)} labels={ticketStepLabels} icons={ticketStepIcons} />
-        <div className="between text-xs text-muted">
-          <span>
-            Teknisi <b style={{ color: 'var(--ink)' }}>{ticket.technician}</b>
-          </span>
-          <span>Prioritas {ticket.priority}</span>
-        </div>
+        {activeTicket && (
+          <>
+            <Stepper
+              light
+              steps={ticketSteps}
+              current={Math.min(ticketSteps.length - 1, Math.max(0, ticketSteps.indexOf(activeTicket.status)))}
+              labels={ticketStepLabels}
+              icons={ticketStepIcons}
+            />
+            <div className="between text-xs text-muted">
+              <span>
+                Teknisi <b style={{ color: 'var(--ink)' }}>{activeTicket.technician ?? 'Menunggu'}</b>
+              </span>
+              <span>Prioritas {activeTicket.priority}</span>
+            </div>
+          </>
+        )}
         <Link to="/app/maintenance" className="btn btn-soft btn-sm btn-block" style={{ marginTop: 'auto' }}>
           Lihat detail
         </Link>
@@ -238,8 +266,17 @@ export default function ResidentDashboard() {
 
       {/* Mobile: dua tile ringkas */}
       <div className="grid-2 m-only">
-        <StatTile icon="box" value={`${waiting.length} paket`} label="Menunggu diambil" link />
-        <StatTile icon="calendar" value={booking.start_time} label={`${booking.facility} · ${booking.booking_date}`} link />
+        <Link to="/app/fasilitas">
+          <StatTile
+            icon="calendar"
+            value={upcomingBooking ? upcomingBooking.start_time : '-'}
+            label={upcomingBooking && bookingFacility ? `${bookingFacility.name}` : 'Booking fasilitas'}
+            link
+          />
+        </Link>
+        <Link to="/app/maintenance">
+          <StatTile icon="wrench" value={activeTicket ? ticketStatus[activeTicket.status].label : 'Aman'} label="Tiket maintenance" link />
+        </Link>
       </div>
 
       {/* Desktop: grafik pemakaian listrik */}
@@ -256,45 +293,29 @@ export default function ResidentDashboard() {
         <BarChart data={electricityUsage} unit="kWh" />
       </section>
 
+      {/* Ringkasan token listrik & air (Modul B) */}
       <section className="home-packages">
-        <SectionHead title="Paket masuk" action={<Link to="/app/layanan" className="link">Lihat semua</Link>} />
+        <SectionHead title="Token listrik & air" action={<Link to="/app/utilitas" className="link">Lihat semua</Link>} />
         <div className="list">
-          {waiting.map((p) => (
+          {tokens.slice(0, 2).map((t) => (
             <ListRow
-              key={p.id}
-              icon="box"
-              title={p.courier_name}
-              sub={`Resi ${p.receipt_number}`}
+              key={t.id}
+              icon="bolt"
+              title={`Token ${rupiah(t.nominal)}`}
+              sub={t.token_code ? t.token_code : `Invoice ${t.invoice_number}`}
               end={
-                <>
-                  <Badge tone="warning">Belum diambil</Badge>
-                  <span className="text-xs text-muted">{p.received_at}</span>
-                </>
+                <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>
+                  {t.status === 'success' ? 'Berhasil' : t.status === 'failed' ? 'Gagal' : 'Pending'}
+                </Badge>
               }
             />
           ))}
-          <div className="pickup-hint d-only">
-            <Icon name="building" size={18} />
-            <span className="text-sm">Ambil di front desk lobby Tower A dengan menyebutkan nomor unit.</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="home-ann">
-        <SectionHead title="Pengumuman" action={<Link to="/app/pengumuman" className="link">Lihat semua</Link>} />
-        <div className="list home-ann-grid">
-          {announcements.map((a) => (
-            <div className="card" key={a.id} style={{ padding: 16 }}>
-              <div className="between" style={{ marginBottom: 6 }}>
-                <Badge tone={announcementTone[a.category]} pill>
-                  {a.category}
-                </Badge>
-                <span className="text-xs text-muted">{a.date}</span>
-              </div>
-              <div style={{ fontWeight: 700 }}>{a.title}</div>
-              <p className="text-sm text-muted">{a.summary}</p>
-            </div>
-          ))}
+          <ListRow
+            icon="droplet"
+            title={`Pemakaian air ${latestWater.label}`}
+            sub={`Tercatat ${latestWater.value} m³`}
+            end={<Badge tone="info">Meter air</Badge>}
+          />
         </div>
       </section>
     </div>

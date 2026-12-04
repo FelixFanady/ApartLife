@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge } from '@/components/ui'
-import { Actions, AdminLayout, Cell, DataTable, KV, Kpis, PageHead, SearchBox, Section, SidePanel, Tabs, TextField, Toast, ToggleRow, Toolbar, fmtLong, match } from '@/components/AdminKit'
+import { Actions, AdminLayout, Cell, DataTable, KV, Kpis, PageHead, SearchBox, Section, SidePanel, Tabs, TextField, Toast, ToggleRow, Toolbar, fmtDate, fmtLong, match } from '@/components/AdminKit'
 import { TODAY } from '@/data/mock'
 import { aBookings, aFacilities, bookingStatus, type ABooking, type AFacility } from '@/data/admin'
 
@@ -42,7 +42,7 @@ export default function AdminFacilities() {
     <div className="adm">
       <PageHead
         title="Fasilitas"
-        desc="Fasilitas bersama dan jadwal booking penghuni"
+        desc="Master fasilitas bersama gedung dan jadwal reservasi penghuni"
         action={
           <button
             className="btn btn-primary"
@@ -130,7 +130,7 @@ export default function AdminFacilities() {
           open={!!selFac || !!selBook || creating}
           onClose={close}
           title={creating ? 'Tambah fasilitas' : selFac ? selFac.name : selBook ? fname(selBook.facility_id) : ''}
-          sub={selFac ? selFac.note : selBook ? `${fmtLong(selBook.date)} · ${selBook.start}–${selBook.end}` : undefined}
+          sub={selFac ? `${selFac.open_time}–${selFac.close_time} · maks ${selFac.max_capacity} orang` : selBook ? `${fmtLong(selBook.date)} · ${selBook.start}–${selBook.end}` : undefined}
         >
           {(creating || selFac) && <FacilityForm key={creating ? 'new' : selFac?.id} fac={creating ? null : selFac} onSave={saveFac} />}
           {selBook && (
@@ -139,6 +139,7 @@ export default function AdminFacilities() {
                 items={[
                   ['Penghuni', selBook.resident],
                   ['Unit', selBook.unit],
+                  ['Dibuat', fmtDate(selBook.created_at)],
                   ['Status', <Badge key="s" tone={bookingStatus[selBook.status].tone}>{bookingStatus[selBook.status].label}</Badge>],
                 ]}
               />
@@ -165,7 +166,6 @@ export default function AdminFacilities() {
 
 function FacilityForm({ fac, onSave }: { fac: AFacility | null; onSave: (f: AFacility) => void }) {
   const [name, setName] = useState(fac?.name ?? '')
-  const [note, setNote] = useState(fac?.note ?? '')
   const [cap, setCap] = useState(String(fac?.max_capacity ?? ''))
   const [open, setOpen] = useState(fac?.open_time ?? '08:00')
   const [closeT, setCloseT] = useState(fac?.close_time ?? '21:00')
@@ -175,23 +175,22 @@ function FacilityForm({ fac, onSave }: { fac: AFacility | null; onSave: (f: AFac
 
   return (
     <>
-      <TextField label="Nama fasilitas" value={name} onChange={setName} placeholder="Contoh: Gym" maxLength={100} />
-      <TextField label="Lokasi" icon="pin" value={note} onChange={setNote} placeholder="Lantai 3, Tower A" maxLength={100} />
+      <TextField label="Nama fasilitas" value={name} onChange={setName} placeholder="Contoh: Kolam Renang" maxLength={100} />
       <div className="date-pair">
-        <TextField label="Kapasitas" type="number" value={cap} onChange={setCap} />
+        <TextField label="Kapasitas maksimal" type="number" value={cap} onChange={setCap} />
         <TextField label="Durasi slot (menit)" type="number" value={slot} onChange={setSlot} />
       </div>
       <div className="date-pair">
-        <TextField label="Buka" type="time" value={open} onChange={setOpen} />
-        <TextField label="Tutup" type="time" value={closeT} onChange={setCloseT} hint={closeT <= open ? 'Jam tutup harus setelah jam buka.' : undefined} />
+        <TextField label="Jam buka" type="time" value={open} onChange={setOpen} />
+        <TextField label="Jam tutup" type="time" value={closeT} onChange={setCloseT} hint={closeT <= open ? 'Jam tutup harus setelah jam buka.' : undefined} />
       </div>
-      <ToggleRow label="Bisa dibooking" sub="Matikan saat fasilitas sedang perawatan" on={active} onChange={setActive} />
+      <ToggleRow label="Fasilitas aktif" sub="Matikan saat fasilitas sedang perawatan" on={active} onChange={setActive} />
       <Section title="Simpan">
         <Actions>
           <button
             className="btn btn-primary"
             disabled={!valid}
-            onClick={() => onSave({ id: fac?.id ?? `f-${Date.now()}`, name: name.trim(), note: note.trim(), max_capacity: Number(cap), open_time: open, close_time: closeT, slot_duration_minutes: Number(slot), is_active: active })}
+            onClick={() => onSave({ id: fac?.id ?? `f-${Date.now()}`, name: name.trim(), max_capacity: Number(cap), open_time: open, close_time: closeT, slot_duration_minutes: Number(slot), is_active: active })}
           >
             {fac ? 'Simpan perubahan' : 'Tambah fasilitas'}
           </button>

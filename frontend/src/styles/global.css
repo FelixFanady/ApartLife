@@ -361,7 +361,7 @@ textarea {
 }
 
 /* ---------- Quick actions ---------- */
-.qa-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.qa-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .qa {
   display: grid;
   justify-items: center;
@@ -377,7 +377,7 @@ textarea {
 .qa .row-icon { width: 42px; height: 42px; }
 .qa.danger .row-icon { background: var(--danger-bg); color: var(--danger); border-color: #f5d3d1; }
 @media (min-width: 768px) {
-  .qa-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .qa-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 /* ---------- Table (desktop admin) ---------- */

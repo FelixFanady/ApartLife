@@ -125,7 +125,7 @@ function TicketDetail({ ticket: t, onStart, onToast }: { ticket: TTicket; onStar
       {t.status === 'assigned' && (
         <Section title="Pekerjaan">
           <p className="text-sm text-muted">
-            {t.is_public ? 'Area publik. Lapor ke front desk sebelum mulai.' : 'Hubungi pelapor sebelum datang ke unit.'} Pencet Mulai kerjakan saat kamu sudah di lokasi.
+            {t.is_public ? 'Area publik. Koordinasi dengan pengelola gedung sebelum mulai.' : 'Hubungi pelapor sebelum datang ke unit.'} Pencet Mulai kerjakan saat kamu sudah di lokasi.
           </p>
           <Actions>
             <a className="btn btn-ghost" href={tel}>
@@ -170,7 +170,7 @@ function TicketDetail({ ticket: t, onStart, onToast }: { ticket: TTicket; onStar
                   <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Waktu selesai" />
                 </span>
               </label>
-              <ToggleRow label="Pelapor sudah mengecek hasil" sub={t.is_public ? 'Untuk area publik, cukup petugas front desk' : 'Penghuni ada di unit saat pekerjaan selesai'} on={checked} onChange={setChecked} />
+              <ToggleRow label="Pelapor sudah mengecek hasil" sub={t.is_public ? 'Untuk area publik, verifikasi bersama pengelola gedung' : 'Penghuni ada di unit saat pekerjaan selesai'} on={checked} onChange={setChecked} />
               <Actions>
                 <button className="btn btn-ghost" onClick={() => setConfirming(false)}>
                   Batal

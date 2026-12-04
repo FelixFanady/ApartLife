@@ -27,6 +27,7 @@ import { aInvoices, aUnits, collectionByMonth, type AInvoice } from '@/data/admi
 
 type Filter = 'all' | 'unpaid' | 'overdue' | 'pending_verification' | 'paid'
 const isOverdue = (i: AInvoice) => i.payment_status === 'unpaid' && i.due_date < TODAY
+const invTypes: AInvoice['invoice_type'][] = ['ipl', 'water', 'electricity_token']
 
 export default function AdminBilling() {
   const [list, setList] = useState<AInvoice[]>(aInvoices)
@@ -64,7 +65,7 @@ export default function AdminBilling() {
     <div className="adm">
       <PageHead
         title="Tagihan"
-        desc="Invoice penghuni dan verifikasi bukti pembayaran"
+        desc="Invoice IPL, air, dan token listrik beserta verifikasi bukti bayar"
         action={
           <button
             className="btn btn-primary"
@@ -105,7 +106,7 @@ export default function AdminBilling() {
             <Tabs
               value={type}
               onChange={setType}
-              items={[{ value: 'all', label: 'Semua jenis' }, ...['ipl', 'water', 'electricity_token', 'laundry', 'card_replacement', 'permit_deposit'].map((t) => ({ value: t, label: invoiceTypeLabel[t] }))]}
+              items={[{ value: 'all', label: 'Semua jenis' }, ...invTypes.map((t) => ({ value: t, label: invoiceTypeLabel[t] }))]}
             />
           </Toolbar>
           <Tabs
@@ -212,7 +213,7 @@ function InvoiceDetail({ inv, onUpdate }: { inv: AInvoice; onUpdate: (i: AInvoic
           <button className="btn btn-soft" onClick={() => onUpdate(inv, `Pengingat pembayaran dikirim ke ${inv.resident}.`)}>
             <Icon name="bell" size={16} /> Kirim pengingat
           </button>
-          <button className="btn btn-primary" onClick={() => onUpdate({ ...inv, payment_status: 'paid', paid_at: TODAY }, `${inv.invoice_number} ditandai lunas (bayar tunai).`)}>
+          <button className="btn btn-primary" onClick={() => onUpdate({ ...inv, payment_status: 'paid', paid_at: TODAY }, `${inv.invoice_number} ditandai lunas.`)}>
             Tandai lunas
           </button>
           <button className="btn btn-ghost" onClick={() => onUpdate({ ...inv, payment_status: 'cancelled' }, `${inv.invoice_number} dibatalkan.`)}>
@@ -227,7 +228,7 @@ function InvoiceDetail({ inv, onUpdate }: { inv: AInvoice; onUpdate: (i: AInvoic
 function NewInvoice({ count, onSave }: { count: number; onSave: (i: AInvoice, msg: string) => void }) {
   const occupied = aUnits.filter((u) => u.resident).sort((a, b) => a.unit_number.localeCompare(b.unit_number))
   const [unit, setUnit] = useState(occupied[0].unit_number)
-  const [type, setType] = useState('ipl')
+  const [type, setType] = useState<AInvoice['invoice_type']>('ipl')
   const [amount, setAmount] = useState('')
   const [due, setDue] = useState('2026-12-10')
   const resident = occupied.find((u) => u.unit_number === unit)?.resident ?? '-'
@@ -239,8 +240,8 @@ function NewInvoice({ count, onSave }: { count: number; onSave: (i: AInvoice, ms
       <SelectField
         label="Jenis tagihan"
         value={type}
-        onChange={setType}
-        options={['ipl', 'water', 'electricity_token', 'laundry', 'card_replacement', 'permit_deposit'].map((t) => ({ value: t, label: invoiceTypeLabel[t] }))}
+        onChange={(v) => setType(v as AInvoice['invoice_type'])}
+        options={invTypes.map((t) => ({ value: t, label: invoiceTypeLabel[t] }))}
       />
       <TextField label="Nominal (Rp)" icon="receipt" type="number" value={amount} onChange={setAmount} placeholder="1250000" hint={Number(amount) > 0 ? rupiah(Number(amount)) : undefined} />
       <label className="field">

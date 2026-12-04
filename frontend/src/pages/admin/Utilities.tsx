@@ -42,13 +42,13 @@ export default function AdminUtilities() {
     setCreating(false)
   }, [])
 
-  const readingRows = useMemo(() => readings.filter((r) => (type === 'all' || r.utility_type === type) && match(q, r.unit, r.inputted_by)), [readings, type, q])
-  const tokenRows = useMemo(() => tokens.filter((t) => match(q, t.unit, t.resident, t.token_code)), [tokens, q])
+  const readingRows = useMemo(() => readings.filter((r) => (type === 'all' || r.utility_type === type) && match(q, r.unit, r.invoice_number)), [readings, type, q])
+  const tokenRows = useMemo(() => tokens.filter((t) => match(q, t.unit, t.resident, t.token_code, t.invoice_number)), [tokens, q])
   const selTariff = view === 'tariffs' ? tariffs.find((t) => t.id === selId) ?? null : null
   const selReading = view === 'readings' ? readings.find((r) => r.id === selId) ?? null : null
   const selToken = view === 'tokens' ? tokens.find((t) => t.id === selId) ?? null : null
   const water = tariffs.find((t) => t.utility_type === 'water')!
-  const unbilled = readings.filter((r) => !r.billed).length
+  const unbilled = readings.filter((r) => r.utility_type === 'water' && !r.invoice_number).length
   const panelOpen = !!selTariff || !!selReading || !!selToken || creating
 
   const switchView = (v: View) => {
@@ -60,7 +60,7 @@ export default function AdminUtilities() {
     <div className="adm">
       <PageHead
         title="Tarif & Meter"
-        desc="Tarif IPL, air, listrik, catatan meter, dan transaksi token"
+        desc="Master tarif dasar utilitas, pencatatan meter air & listrik, dan token listrik prabayar"
         action={
           view === 'readings' && (
             <button
@@ -77,7 +77,7 @@ export default function AdminUtilities() {
       />
       <Kpis
         items={[
-          { label: 'Meter tercatat Nov', value: readings.length, sub: `${aUnits.filter((u) => u.status !== 'vacant').length} unit berpenghuni` },
+          { label: 'Meter tercatat Nov', value: readings.length, sub: `${aUnits.filter((u) => u.status === 'occupied').length} unit dihuni` },
           { label: 'Belum ditagihkan', value: unbilled, tone: unbilled ? 'warning' : undefined, sub: 'Catatan air tanpa invoice' },
           { label: 'Pemakaian air', value: `${num(readings.filter((r) => r.utility_type === 'water').reduce((s, r) => s + r.usage_total, 0))} m³` },
           { label: 'Token terjual', value: rupiah(tokens.filter((t) => t.status === 'success').reduce((s, t) => s + t.nominal, 0)), tone: 'success' },
@@ -108,9 +108,7 @@ export default function AdminUtilities() {
                     <div className="adm-card-value">{rupiah(t.rate_per_unit)}</div>
                     <div className="text-xs text-muted">per {tariffMeta[t.utility_type].per}</div>
                   </div>
-                  <div className="text-xs text-muted">
-                    Biaya admin {rupiah(t.admin_fee)} · diubah {fmtDate(t.updated_at)}
-                  </div>
+                  <div className="text-xs text-muted">Biaya admin {rupiah(t.admin_fee)}</div>
                 </button>
               ))}
             </div>
@@ -119,7 +117,7 @@ export default function AdminUtilities() {
           {view === 'readings' && (
             <>
               <Toolbar>
-                <SearchBox value={q} onChange={setQ} placeholder="Cari unit atau petugas" />
+                <SearchBox value={q} onChange={setQ} placeholder="Cari unit atau nomor invoice" />
                 <Tabs
                   value={type}
                   onChange={setType}
@@ -143,7 +141,17 @@ export default function AdminUtilities() {
                   { label: 'Meter awal', render: (r) => num(r.initial_meter), num: true },
                   { label: 'Meter akhir', render: (r) => num(r.final_meter), num: true },
                   { label: 'Pemakaian', render: (r) => <b>{`${num(r.usage_total)} ${unitOf(r.utility_type)}`}</b>, num: true },
-                  { label: 'Invoice', render: (r) => (r.utility_type === 'electricity' ? <span className="text-muted">Prabayar</span> : <Badge tone={r.billed ? 'success' : 'warning'}>{r.billed ? 'Dibuat' : 'Belum'}</Badge>) },
+                  {
+                    label: 'Invoice',
+                    render: (r) =>
+                      r.utility_type === 'electricity' ? (
+                        <span className="text-muted">Prabayar</span>
+                      ) : r.invoice_number ? (
+                        <Badge tone="success">{r.invoice_number}</Badge>
+                      ) : (
+                        <Badge tone="warning">Belum dibuat</Badge>
+                      ),
+                  },
                 ]}
                 mobile={(r) => ({
                   title: `${r.unit} · ${r.utility_type === 'water' ? 'Air' : 'Listrik'}`,
@@ -157,14 +165,14 @@ export default function AdminUtilities() {
           {view === 'tokens' && (
             <>
               <Toolbar>
-                <SearchBox value={q} onChange={setQ} placeholder="Cari unit, nama, atau kode token" />
+                <SearchBox value={q} onChange={setQ} placeholder="Cari unit, nama, invoice, atau kode token" />
               </Toolbar>
               <DataTable
                 rows={tokenRows}
                 selectedId={selId}
                 onRow={(t) => setSelId(selId === t.id ? null : t.id)}
                 cols={[
-                  { label: 'Tanggal', render: (t) => fmtDate(t.created_at) },
+                  { label: 'Invoice', render: (t) => <span className="mono">{t.invoice_number}</span> },
                   { label: 'Unit', render: (t) => <Cell main={t.unit} sub={t.resident} /> },
                   { label: 'Nominal', render: (t) => rupiah(t.nominal), num: true },
                   { label: 'Kode token', render: (t) => (t.token_code ? <span className="masked">{t.token_code}</span> : <span className="text-muted">-</span>) },
@@ -172,7 +180,7 @@ export default function AdminUtilities() {
                 ]}
                 mobile={(t) => ({
                   title: `${t.unit} · ${rupiah(t.nominal)}`,
-                  sub: t.token_code ?? fmtDate(t.created_at),
+                  sub: t.token_code ?? t.invoice_number,
                   end: <Badge tone={tokenStatus[t.status].tone}>{tokenStatus[t.status].label}</Badge>,
                 })}
               />
@@ -215,7 +223,7 @@ export default function AdminUtilities() {
                   ['Meter akhir', num(selReading.final_meter, 2)],
                   ['Pemakaian', `${num(selReading.usage_total)} ${unitOf(selReading.utility_type)}`],
                   ['Tanggal baca', fmtDate(selReading.reading_date)],
-                  ['Petugas', selReading.inputted_by],
+                  ['Invoice', selReading.invoice_number ?? (selReading.utility_type === 'electricity' ? 'Prabayar' : 'Belum dibuat')],
                 ]}
               />
               {selReading.utility_type === 'water' && (
@@ -228,22 +236,23 @@ export default function AdminUtilities() {
                       <span>{rupiah(selReading.usage_total * water.rate_per_unit)}</span>
                     </div>
                     <div className="between">
-                      <span className="text-muted">Abonemen + admin</span>
-                      <span>{rupiah(9_000 + water.admin_fee)}</span>
+                      <span className="text-muted">Biaya admin</span>
+                      <span>{rupiah(water.admin_fee)}</span>
                     </div>
                     <div className="divider" />
                     <div className="between">
                       <b>Total</b>
-                      <b>{rupiah(selReading.usage_total * water.rate_per_unit + 9_000 + water.admin_fee)}</b>
+                      <b>{rupiah(selReading.usage_total * water.rate_per_unit + water.admin_fee)}</b>
                     </div>
                   </div>
-                  {!selReading.billed && (
+                  {!selReading.invoice_number && (
                     <Actions>
                       <button
                         className="btn btn-primary"
                         onClick={() => {
-                          setReadings((l) => l.map((x) => (x.id === selReading.id ? { ...x, billed: true } : x)))
-                          setToast(`Invoice air untuk ${selReading.unit} dibuat.`)
+                          const invNum = `INV/2026/11/${String(80 + readings.length).padStart(4, '0')}`
+                          setReadings((l) => l.map((x) => (x.id === selReading.id ? { ...x, invoice_number: invNum } : x)))
+                          setToast(`Invoice air ${invNum} untuk ${selReading.unit} dibuat.`)
                         }}
                       >
                         Buat invoice air
@@ -258,12 +267,17 @@ export default function AdminUtilities() {
             <>
               <KV
                 items={[
+                  ['Invoice', selToken.invoice_number],
                   ['Nominal', rupiah(selToken.nominal)],
                   ['Status', <Badge key="s" tone={tokenStatus[selToken.status].tone}>{tokenStatus[selToken.status].label}</Badge>],
-                  ['Dibuat', fmtDate(selToken.created_at)],
                 ]}
               />
-              {selToken.token_code && <div className="pay-box"><div className="text-xs text-muted">Kode token PLN</div><span className="va">{selToken.token_code}</span></div>}
+              {selToken.token_code && (
+                <div className="pay-box">
+                  <div className="text-xs text-muted">Kode token PLN</div>
+                  <span className="va">{selToken.token_code}</span>
+                </div>
+              )}
               {selToken.status === 'failed' && (
                 <Actions>
                   <button
@@ -295,7 +309,7 @@ function TariffForm({ tariff, onSave }: { tariff: ATariff; onSave: (t: ATariff) 
       <TextField label="Biaya admin (Rp)" type="number" value={fee} onChange={setFee} />
       <div className="text-xs text-muted">Perubahan tidak mengubah invoice yang sudah dibuat.</div>
       <Actions>
-        <button className="btn btn-primary" disabled={!valid} onClick={() => onSave({ ...tariff, rate_per_unit: Number(rate), admin_fee: Number(fee), updated_at: '2026-11-28' })}>
+        <button className="btn btn-primary" disabled={!valid} onClick={() => onSave({ ...tariff, rate_per_unit: Number(rate), admin_fee: Number(fee) })}>
           Simpan tarif
         </button>
       </Actions>
@@ -304,7 +318,7 @@ function TariffForm({ tariff, onSave }: { tariff: ATariff; onSave: (t: ATariff) 
 }
 
 function ReadingForm({ readings, onSave }: { readings: AReading[]; onSave: (r: AReading) => void }) {
-  const units = aUnits.filter((u) => u.status !== 'vacant').sort((a, b) => a.unit_number.localeCompare(b.unit_number))
+  const units = aUnits.filter((u) => u.status === 'occupied').sort((a, b) => a.unit_number.localeCompare(b.unit_number))
   const [unit, setUnit] = useState(units[0].unit_number)
   const [type, setType] = useState<AReading['utility_type']>('water')
   const last = readings.find((r) => r.unit === unit && r.utility_type === type)
@@ -342,7 +356,7 @@ function ReadingForm({ readings, onSave }: { readings: AReading[]; onSave: (r: A
           className="btn btn-primary"
           disabled={!valid}
           onClick={() =>
-            onSave({ id: `rd-${Date.now()}`, unit, utility_type: type, initial_meter: init, final_meter: Number(final), usage_total: usage, reading_date: '2026-11-28', inputted_by: 'Sari Wulandari', billed: type === 'electricity' })
+            onSave({ id: `rd-${Date.now()}`, unit, utility_type: type, initial_meter: init, final_meter: Number(final), usage_total: usage, reading_date: '2026-11-28', invoice_number: null })
           }
         >
           Simpan catatan

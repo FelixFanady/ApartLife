@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
-import { Badge } from '@/components/ui'
+import { Badge, rupiah } from '@/components/ui'
 import {
   Actions,
   AdminLayout,
@@ -18,11 +18,9 @@ import {
   TextField,
   Toast,
   Toolbar,
-  fmtDate,
   match,
 } from '@/components/AdminKit'
-import { aCards, aInvoices, aUnits, aUsers, unitStatus, type AUnit } from '@/data/admin'
-import { rupiah } from '@/components/ui'
+import { aCards, aInvoices, aUnits, aUsers, towers, unitStatus, type AUnit } from '@/data/admin'
 
 type Filter = 'all' | AUnit['status']
 
@@ -42,7 +40,7 @@ export default function AdminUnits() {
   const rows = useMemo(
     () =>
       list
-        .filter((u) => (filter === 'all' || u.status === filter) && (tower === 'all' || u.tower_block === tower) && match(q, u.unit_number, u.resident))
+        .filter((u) => (filter === 'all' || u.status === filter) && (tower === 'all' || u.tower_block === tower) && match(q, u.unit_number, u.resident, u.tower_block))
         .sort((a, b) => a.unit_number.localeCompare(b.unit_number)),
     [list, filter, tower, q],
   )
@@ -65,7 +63,7 @@ export default function AdminUnits() {
     <div className="adm">
       <PageHead
         title="Unit"
-        desc="Data unit, tower, lantai, dan status hunian"
+        desc="Data induk unit, blok tower B1–B3, lantai, dan status hunian"
         action={
           <button
             className="btn btn-primary"
@@ -80,10 +78,10 @@ export default function AdminUnits() {
       />
       <Kpis
         items={[
-          { label: 'Total unit', value: list.length, sub: 'Tower A & B' },
+          { label: 'Total unit (sampel)', value: list.length, sub: 'Tower B1, B2 & B3' },
           { label: 'Dihuni', value: count('occupied'), sub: `${occ}% tingkat hunian`, tone: 'success' },
           { label: 'Kosong', value: count('vacant') },
-          { label: 'Renovasi', value: count('under_renovation'), tone: 'warning' },
+          { label: 'Blok tower', value: towers.length, sub: towers.join(' · ') },
         ]}
       />
       <Toast text={toast} onClose={() => setToast(null)} />
@@ -97,30 +95,29 @@ export default function AdminUnits() {
               onChange={setTower}
               items={[
                 { value: 'all', label: 'Semua tower' },
-                { value: 'Tower A', label: 'Tower A' },
-                { value: 'Tower B', label: 'Tower B' },
+                ...towers.map((t) => ({ value: t, label: `Tower ${t}` })),
               ]}
             />
           </Toolbar>
           <Tabs
             value={filter}
             onChange={setFilter}
-            items={(['all', 'occupied', 'vacant', 'under_renovation'] as Filter[]).map((s) => ({ value: s, label: s === 'all' ? 'Semua' : unitStatus[s].label, count: count(s) }))}
+            items={(['all', 'occupied', 'vacant'] as Filter[]).map((s) => ({ value: s, label: s === 'all' ? 'Semua' : unitStatus[s].label, count: count(s) }))}
           />
           <DataTable
             rows={rows}
             selectedId={selId}
             onRow={open}
             cols={[
-              { label: 'Unit', render: (u) => <Cell main={u.unit_number} sub={`${u.area_m2} m²`} /> },
-              { label: 'Tower', render: (u) => u.tower_block },
+              { label: 'Unit', render: (u) => <Cell main={u.unit_number} /> },
+              { label: 'Tower', render: (u) => `Tower ${u.tower_block}` },
               { label: 'Lantai', render: (u) => u.floor, num: true },
               { label: 'Penghuni', render: (u) => (u.resident ? <Cell main={u.resident} sub={u.resident_type === 'owner' ? 'Pemilik' : 'Penyewa'} /> : <span className="text-muted">-</span>) },
               { label: 'Status', render: (u) => <Badge tone={unitStatus[u.status].tone} pill>{unitStatus[u.status].label}</Badge> },
             ]}
             mobile={(u) => ({
               title: `Unit ${u.unit_number}`,
-              sub: `${u.tower_block} · Lt. ${u.floor} · ${u.resident ?? 'Kosong'}`,
+              sub: `Tower ${u.tower_block} · Lt. ${u.floor} · ${u.resident ?? 'Kosong'}`,
               end: <Badge tone={unitStatus[u.status].tone}>{unitStatus[u.status].label}</Badge>,
             })}
           />
@@ -130,7 +127,7 @@ export default function AdminUnits() {
           open={!!sel || creating}
           onClose={close}
           title={creating ? 'Tambah unit' : `Unit ${sel?.unit_number ?? ''}`}
-          sub={creating ? 'Isi data unit baru' : sel ? `${sel.tower_block} · lantai ${sel.floor}` : undefined}
+          sub={creating ? 'Isi data induk unit baru' : sel ? `Tower ${sel.tower_block} · lantai ${sel.floor}` : undefined}
         >
           <UnitForm key={creating ? 'new' : selId ?? ''} unit={creating ? null : sel} taken={list.map((u) => u.unit_number)} onSave={save} />
         </SidePanel>
@@ -141,13 +138,13 @@ export default function AdminUnits() {
 
 function UnitForm({ unit, taken, onSave }: { unit: AUnit | null; taken: string[]; onSave: (u: AUnit) => void }) {
   const [num, setNum] = useState(unit?.unit_number ?? '')
-  const [tower, setTower] = useState(unit?.tower_block ?? 'Tower A')
+  const [tower, setTower] = useState(unit?.tower_block ?? 'B1')
   const [floor, setFloor] = useState(String(unit?.floor ?? ''))
-  const [area, setArea] = useState(String(unit?.area_m2 ?? ''))
   const [status, setStatus] = useState<AUnit['status']>(unit?.status ?? 'vacant')
 
-  const dup = !unit && taken.includes(num.trim().toUpperCase())
-  const valid = /^[A-Z]-\d{3,4}$/.test(num.trim().toUpperCase()) && !dup && Number(floor) > 0 && Number(area) > 0
+  const normalized = num.trim().toUpperCase()
+  const dup = !unit && taken.includes(normalized)
+  const valid = /^[A-Z0-9-]{2,20}$/.test(normalized) && !dup && Number(floor) > 0
   const residents = unit ? aUsers.filter((u) => u.unit === unit.unit_number) : []
   const cards = unit ? aCards.filter((c) => c.unit === unit.unit_number) : []
   const unpaid = unit ? aInvoices.filter((i) => i.unit === unit.unit_number && i.payment_status === 'unpaid') : []
@@ -159,10 +156,8 @@ function UnitForm({ unit, taken, onSave }: { unit: AUnit | null; taken: string[]
           items={[
             ['Penghuni', unit.resident ?? '-'],
             ['Jenis', unit.resident_type === 'owner' ? 'Pemilik' : unit.resident_type === 'tenant' ? 'Penyewa' : '-'],
-            ['Jumlah orang', unit.occupants || '-'],
-            ['Kartu akses', `${cards.filter((c) => c.status === 'active').length} aktif`],
+            ['Kartu akses RFID', `${cards.length} terdaftar`],
             ['Tagihan belum lunas', unpaid.length ? rupiah(unpaid.reduce((s, i) => s + i.total_amount, 0)) : 'Tidak ada'],
-            ['Terdaftar', fmtDate(unit.created_at)],
           ]}
         />
       )}
@@ -173,26 +168,22 @@ function UnitForm({ unit, taken, onSave }: { unit: AUnit | null; taken: string[]
               <span className="avatar sm">{r.full_name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
               <div style={{ minWidth: 0 }}>
                 <div className="row-title">{r.full_name}</div>
-                <div className="row-sub">{r.email}</div>
+                <div className="row-sub">{r.phone_number}</div>
               </div>
             </div>
           ))}
         </Section>
       )}
       <Section title={unit ? 'Ubah data' : 'Data unit'}>
-        <TextField label="Nomor unit" value={num} onChange={setNum} placeholder="A-1205" maxLength={20} uppercase hint={dup ? 'Nomor unit sudah dipakai.' : undefined} />
-        <SelectField
-          label="Tower / blok"
-          value={tower}
-          onChange={setTower}
-          options={[
-            { value: 'Tower A', label: 'Tower A' },
-            { value: 'Tower B', label: 'Tower B' },
-          ]}
-        />
+        <TextField label="Nomor unit" value={num} onChange={setNum} placeholder="B3-1205" maxLength={20} uppercase hint={dup ? 'Nomor unit sudah dipakai.' : undefined} />
         <div className="date-pair">
+          <SelectField
+            label="Tower / blok"
+            value={tower}
+            onChange={setTower}
+            options={towers.map((t) => ({ value: t, label: `Tower ${t}` }))}
+          />
           <TextField label="Lantai" type="number" value={floor} onChange={setFloor} placeholder="12" />
-          <TextField label="Luas (m²)" type="number" value={area} onChange={setArea} placeholder="85" />
         </div>
         <Segmented
           label="Status"
@@ -208,15 +199,12 @@ function UnitForm({ unit, taken, onSave }: { unit: AUnit | null; taken: string[]
           onClick={() =>
             onSave({
               id: unit?.id ?? `u-new-${Date.now()}`,
-              unit_number: num.trim().toUpperCase(),
+              unit_number: normalized,
               tower_block: tower,
               floor: Number(floor),
-              area_m2: Number(area),
               status,
-              resident: unit?.resident ?? null,
-              resident_type: unit?.resident_type ?? null,
-              occupants: unit?.occupants ?? 0,
-              created_at: unit?.created_at ?? '2026-11-28',
+              resident: status === 'vacant' ? null : unit?.resident ?? null,
+              resident_type: status === 'vacant' ? null : unit?.resident_type ?? null,
             })
           }
         >

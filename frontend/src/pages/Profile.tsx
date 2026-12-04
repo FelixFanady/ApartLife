@@ -1,17 +1,20 @@
-import { Icon, type IconName } from '@/components/Icon'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Icon } from '@/components/Icon'
 import { roleLabel, useAuth } from '@/auth/AuthContext'
-import { unit } from '@/data/mock'
-
-const menu: { icon: IconName; label: string }[] = [
-  { icon: 'user', label: 'Edit profil' },
-  { icon: 'card', label: 'Kartu akses saya' },
-  { icon: 'bell', label: 'Notifikasi' },
-  { icon: 'lock', label: 'Ganti password' },
-  { icon: 'settings', label: 'Pengaturan' },
-]
+import { TextField, Toast } from '@/components/PageKit'
+import { residentAccessCards, unit } from '@/data/mock'
 
 export default function Profile() {
-  const { session, logout } = useAuth()
+  const { session, login, logout } = useAuth()
+  const [editing, setEditing] = useState(false)
+  const [changingPw, setChangingPw] = useState(false)
+  const [name, setName] = useState(session?.name ?? '')
+  const [phone, setPhone] = useState('0812 3456 7890')
+  const [oldPw, setOldPw] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [toast, setToast] = useState<string | null>(null)
+
   if (!session) return null
   const initials = session.name
     .split(' ')
@@ -19,67 +22,159 @@ export default function Profile() {
     .slice(0, 2)
     .join('')
 
+  const saveProfile = () => {
+    if (name.trim().length < 3) return
+    login({ ...session, name: name.trim() })
+    setEditing(false)
+    setToast('Profil berhasil diperbarui.')
+  }
+
+  const savePw = () => {
+    if (oldPw.length < 4 || newPw.length < 6) return
+    setOldPw('')
+    setNewPw('')
+    setChangingPw(false)
+    setToast('Password berhasil diperbarui.')
+  }
+
   return (
     <div className="profile">
       <h1 className="h-page profile-head">Profil</h1>
 
       <div className="profile-side stack">
-      <section className="card row-flex" style={{ gap: 16 }}>
-        <span className="avatar" style={{ width: 64, height: 64, fontSize: 22 }}>
-          {initials}
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div className="h-card" style={{ fontSize: 18 }}>
-            {session.name}
+        <section className="card row-flex" style={{ gap: 16 }}>
+          <span className="avatar" style={{ width: 64, height: 64, fontSize: 22 }}>
+            {initials}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div className="h-card" style={{ fontSize: 18 }}>
+              {session.name}
+            </div>
+            <div className="text-sm text-muted">{session.email}</div>
+            <div className="row-flex" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+              <span className="badge badge-pill info">{roleLabel[session.role]}</span>
+              {session.role === 'resident' && <span className="badge badge-pill success">Unit {unit.unit_number} · Owner</span>}
+            </div>
           </div>
-          <div className="text-sm text-muted">{session.email}</div>
-          <div className="row-flex" style={{ gap: 6, marginTop: 6 }}>
-            <span className="badge badge-pill info">{roleLabel[session.role]}</span>
-            {session.role === 'resident' && <span className="badge badge-pill success">Unit {unit.unit_number} · Owner</span>}
-          </div>
-        </div>
-      </section>
-      {session.role === 'resident' && (
-        <section className="card">
-          <dl className="kv">
-            <div>
-              <dt>Unit</dt>
-              <dd>{unit.unit_number}</dd>
-            </div>
-            <div>
-              <dt>Tower</dt>
-              <dd>{unit.tower_block}</dd>
-            </div>
-            <div>
-              <dt>Lantai</dt>
-              <dd>{unit.floor}</dd>
-            </div>
-            <div>
-              <dt>Status</dt>
-              <dd>Pemilik (owner)</dd>
-            </div>
-          </dl>
         </section>
-      )}
-      <button className="btn btn-ghost btn-block d-only" style={{ color: 'var(--danger)' }} onClick={logout}>
-        <Icon name="logout" size={18} /> Keluar
-      </button>
+
+        {session.role === 'resident' && (
+          <section className="card">
+            <dl className="kv">
+              <div>
+                <dt>Unit</dt>
+                <dd>{unit.unit_number}</dd>
+              </div>
+              <div>
+                <dt>Tower</dt>
+                <dd>Tower {unit.tower_block}</dd>
+              </div>
+              <div>
+                <dt>Lantai</dt>
+                <dd>{unit.floor}</dd>
+              </div>
+              <div>
+                <dt>Jenis penghuni</dt>
+                <dd>Pemilik (owner)</dd>
+              </div>
+              <div>
+                <dt>Telepon</dt>
+                <dd>{phone}</dd>
+              </div>
+              <div>
+                <dt>Kartu akses RFID</dt>
+                <dd>{residentAccessCards.length} kartu aktif</dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
+        <button className="btn btn-ghost btn-block d-only" style={{ color: 'var(--danger)' }} onClick={logout}>
+          <Icon name="logout" size={18} /> Keluar
+        </button>
       </div>
 
-      <section className="card profile-menu" style={{ padding: 6 }}>
-        {menu.map((m, i) => (
-          <div key={m.label}>
-            {i > 0 && <div className="divider" style={{ margin: '0 14px' }} />}
-            <button className="row" style={{ width: '100%', boxShadow: 'none', textAlign: 'left' }}>
-              <span className="row-icon" style={{ width: 40, height: 40 }}>
-                <Icon name={m.icon} size={18} />
-              </span>
-              <span className="row-main row-title">{m.label}</span>
-              <Icon name="chevronRight" size={18} style={{ color: 'var(--muted)' }} />
-            </button>
-          </div>
-        ))}
-      </section>
+      <div className="profile-menu stack">
+        <Toast text={toast} onClose={() => setToast(null)} />
+
+        <section className="card" style={{ padding: 6 }}>
+          <button
+            className="row"
+            style={{ width: '100%', boxShadow: 'none', textAlign: 'left' }}
+            onClick={() => {
+              setEditing(!editing)
+              setChangingPw(false)
+            }}
+          >
+            <span className="row-icon" style={{ width: 40, height: 40 }}>
+              <Icon name="user" size={18} />
+            </span>
+            <span className="row-main row-title">Edit profil</span>
+            <Icon name={editing ? 'chevronDown' : 'chevronRight'} size={18} style={{ color: 'var(--muted)' }} />
+          </button>
+
+          {session.role === 'resident' && (
+            <>
+              <div className="divider" style={{ margin: '0 14px' }} />
+              <Link to="/app/kartu" className="row" style={{ width: '100%', boxShadow: 'none', textAlign: 'left' }}>
+                <span className="row-icon" style={{ width: 40, height: 40 }}>
+                  <Icon name="card" size={18} />
+                </span>
+                <span className="row-main row-title">Kartu akses RFID saya</span>
+                <Icon name="chevronRight" size={18} style={{ color: 'var(--muted)' }} />
+              </Link>
+            </>
+          )}
+
+          <div className="divider" style={{ margin: '0 14px' }} />
+          <button
+            className="row"
+            style={{ width: '100%', boxShadow: 'none', textAlign: 'left' }}
+            onClick={() => {
+              setChangingPw(!changingPw)
+              setEditing(false)
+            }}
+          >
+            <span className="row-icon" style={{ width: 40, height: 40 }}>
+              <Icon name="lock" size={18} />
+            </span>
+            <span className="row-main row-title">Ganti password</span>
+            <Icon name={changingPw ? 'chevronDown' : 'chevronRight'} size={18} style={{ color: 'var(--muted)' }} />
+          </button>
+        </section>
+
+        {editing && (
+          <section className="card stack">
+            <div className="h-card">Edit profil</div>
+            <TextField label="Nama lengkap" icon="user" value={name} onChange={setName} maxLength={150} />
+            <TextField label="Nomor telepon" icon="phone" type="tel" value={phone} onChange={setPhone} maxLength={20} />
+            <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
+                Batal
+              </button>
+              <button className="btn btn-primary btn-sm" disabled={name.trim().length < 3} onClick={saveProfile}>
+                Simpan
+              </button>
+            </div>
+          </section>
+        )}
+
+        {changingPw && (
+          <section className="card stack">
+            <div className="h-card">Ganti password</div>
+            <TextField label="Password saat ini" icon="lock" type="password" value={oldPw} onChange={setOldPw} />
+            <TextField label="Password baru" icon="lock" type="password" value={newPw} onChange={setNewPw} hint="Minimal 6 karakter." />
+            <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
+              <button className="btn btn-ghost btn-sm" onClick={() => setChangingPw(false)}>
+                Batal
+              </button>
+              <button className="btn btn-primary btn-sm" disabled={oldPw.length < 4 || newPw.length < 6} onClick={savePw}>
+                Simpan password
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
 
       <button className="btn btn-ghost btn-block m-only" style={{ color: 'var(--danger)' }} onClick={logout}>
         <Icon name="logout" size={18} /> Keluar

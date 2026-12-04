@@ -15,7 +15,7 @@ import {
   Upload,
 } from '@/components/PageKit'
 import { ticketStatus, unit } from '@/data/mock'
-import { myTickets, priorityInfo, ticketCategory, type Ticket } from '@/data/resident'
+import { addResidentTicket, priorityInfo, ticketCategory, useResidentTickets, type Ticket } from '@/data/resident'
 
 const steps = ['open', 'assigned', 'in_progress', 'resolved', 'closed']
 const stepIcons: Record<string, IconName> = { open: 'receipt', assigned: 'user', in_progress: 'wrench', resolved: 'check', closed: 'sparkle' }
@@ -25,7 +25,7 @@ const isActive = (t: Ticket) => ['open', 'assigned', 'in_progress'].includes(t.s
 type Filter = 'all' | 'active' | 'done'
 
 export default function Maintenance() {
-  const [list, setList] = useState<Ticket[]>(myTickets)
+  const list = useResidentTickets()
   const [filter, setFilter] = useState<Filter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -48,25 +48,21 @@ export default function Maintenance() {
 
   const submit = () => {
     if (!canSubmit) return
-    const t: Ticket = {
-      id: `mt${list.length + 1}`,
+    const created = addResidentTicket({
       category: cat,
       title: title.trim(),
       description: desc.trim(),
       priority: prio,
-      status: 'open',
-      created_at: 'Hari ini',
       location: where === 'unit' ? `Unit ${unit.unit_number}` : 'Area publik',
-      photo: photo?.name,
-    }
-    setList((l) => [t, ...l])
+      photo_url: photo?.name,
+    })
     setTitle('')
     setDesc('')
     setPhoto(null)
     setPrio('medium')
     setSheet(false)
-    setOpenId(t.id)
-    setToast(`Laporan "${t.title}" terkirim. Admin akan menugaskan teknisi.`)
+    setOpenId(created.id)
+    setToast(`Laporan "${created.title}" terkirim. Admin akan menugaskan teknisi.`)
   }
 
   return (
@@ -96,7 +92,7 @@ export default function Maintenance() {
             <span>Teknisi</span>
             <b className="status-big">{active.technician ?? 'Belum ada'}</b>
             <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>
-              {active.schedule ?? 'Menunggu penugasan admin'}
+              {active.technician ? ticketStatus[active.status].label : 'Menunggu penugasan admin'}
             </span>
           </div>
         </section>
@@ -168,16 +164,16 @@ export default function Maintenance() {
                               <dt>Teknisi</dt>
                               <dd>{t.technician ?? 'Menunggu penugasan'}</dd>
                             </div>
-                            {t.schedule && (
+                            {t.resolved_at && (
                               <div>
-                                <dt>Jadwal</dt>
-                                <dd>{t.schedule}</dd>
+                                <dt>Waktu selesai</dt>
+                                <dd>{t.resolved_at}</dd>
                               </div>
                             )}
-                            {t.photo && (
+                            {t.photo_url && (
                               <div>
                                 <dt>Foto</dt>
-                                <dd>{t.photo}</dd>
+                                <dd>{t.photo_url}</dd>
                               </div>
                             )}
                           </dl>
@@ -196,7 +192,7 @@ export default function Maintenance() {
           </section>
         </div>
 
-        <FormPanel open={sheet} onClose={closeSheet} title="Lapor kerusakan" sub="Teknisi ditugaskan admin, biasanya dalam 1×24 jam" icon="wrench">
+        <FormPanel open={sheet} onClose={closeSheet} title="Lapor kerusakan" sub="Teknisi ditugaskan admin untuk menangani laporan Anda" icon="wrench">
           <Segmented
             label="Lokasi kerusakan"
             value={where}

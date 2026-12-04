@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { Badge, rupiah } from '@/components/ui'
-import { TODAY, invoiceTypeLabel, invoices as seed, paymentStatus, unit, type Invoice } from '@/data/mock'
+import { TODAY, invoiceTypeLabel, paymentStatus, submitPaymentProof, unit, useInvoices, type Invoice } from '@/data/mock'
 import '@/styles/bills.css'
 
 type Filter = 'all' | 'unpaid' | 'pending_verification' | 'paid'
@@ -11,9 +11,6 @@ const typeIcon: Record<string, IconName> = {
   ipl: 'receipt',
   water: 'droplet',
   electricity_token: 'bolt',
-  laundry: 'shirt',
-  card_replacement: 'card',
-  permit_deposit: 'building',
 }
 
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -22,8 +19,13 @@ const MAX_MB = 5
 const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - new Date(TODAY).getTime()) / 86_400_000)
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 const periodOf = (inv: Invoice) => {
-  const [, y, m] = inv.invoice_number.split('/')
-  return `${MONTHS[Number(m) - 1]} ${y}`
+  const parts = inv.invoice_number.split('/')
+  if (parts.length >= 3) {
+    const y = parts[1]
+    const m = Number(parts[2])
+    if (m >= 1 && m <= 12) return `${MONTHS[m - 1]} ${y}`
+  }
+  return fmtDate(inv.due_date)
 }
 const vaNumber = (inv: Invoice) =>
   ('8808' + unit.unit_number.replace(/\D/g, '') + inv.invoice_number.slice(-4)).replace(/(\d{4})(?=\d)/g, '$1 ')
@@ -31,6 +33,7 @@ const vaNumber = (inv: Invoice) =>
 function dueInfo(inv: Invoice): { text: string; tone: DueTone } {
   if (inv.payment_status === 'paid') return { text: `Lunas ${inv.paid_at ? fmtDate(inv.paid_at) : ''}`, tone: 'neutral' }
   if (inv.payment_status === 'pending_verification') return { text: 'Sedang diverifikasi admin', tone: 'neutral' }
+  if (inv.payment_status === 'cancelled') return { text: 'Invoice dibatalkan', tone: 'neutral' }
   const d = daysUntil(inv.due_date)
   if (d < 0) return { text: `Terlambat ${-d} hari`, tone: 'danger' }
   if (d === 0) return { text: 'Jatuh tempo hari ini', tone: 'danger' }
@@ -46,14 +49,12 @@ const filters: { key: Filter; label: string }[] = [
 ]
 
 export default function Bills() {
-  const [list, setList] = useState<Invoice[]>(seed)
+  const list = useInvoices()
   const [filter, setFilter] = useState<Filter>('all')
-  const [selectedId, setSelectedId] = useState(seed[0].id)
-  // Detail baru muncul setelah tagihan dipencet
+  const [selectedId, setSelectedId] = useState(list[0]?.id ?? '')
   const [active, setActive] = useState(false)
   const [sentId, setSentId] = useState<string | null>(null)
 
-  // Tutup dengan Esc; di mobile kunci scroll halaman selama bottom sheet terbuka
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setActive(false)
@@ -84,14 +85,13 @@ export default function Bills() {
   const selected = list.find((i) => i.id === selectedId) ?? sorted[0]
 
   const open = (id: string) => {
-    // Pencet tagihan yang sama sekali lagi untuk menutup detail
     if (active && id === selectedId) return setActive(false)
     setSelectedId(id)
     setActive(true)
   }
 
   const submitProof = (id: string, fileName: string) => {
-    setList((l) => l.map((i) => (i.id === id ? { ...i, payment_status: 'pending_verification', proof_name: fileName } : i)))
+    submitPaymentProof(id, fileName)
     setSentId(id)
   }
 
@@ -107,7 +107,7 @@ export default function Bills() {
         <div>
           <h1 className="h-page">Tagihan</h1>
           <div className="text-sm text-muted">
-            Unit {unit.unit_number} · {unit.tower_block}
+            Unit {unit.unit_number} · Tower {unit.tower_block}
           </div>
         </div>
       </div>
@@ -209,16 +209,18 @@ export default function Bills() {
 
       {/* Detail: panel kanan di desktop, bottom sheet di mobile */}
       {active && <div className="scrim m-only" onClick={() => setActive(false)} />}
-      <aside className={`bill-panel ${active ? 'open' : ''}`} aria-label="Detail tagihan" aria-hidden={!active}>
-        <div className="sheet-handle m-only" />
-        <InvoiceDetail
-          key={selected.id}
-          inv={selected}
-          justSent={sentId === selected.id}
-          onClose={() => setActive(false)}
-          onSubmit={submitProof}
-        />
-      </aside>
+      {selected && (
+        <aside className={`bill-panel ${active ? 'open' : ''}`} aria-label="Detail tagihan" aria-hidden={!active}>
+          <div className="sheet-handle m-only" />
+          <InvoiceDetail
+            key={selected.id}
+            inv={selected}
+            justSent={sentId === selected.id}
+            onClose={() => setActive(false)}
+            onSubmit={submitProof}
+          />
+        </aside>
+      )}
     </div>
   )
 }
@@ -373,7 +375,7 @@ function InvoiceDetail({
               </span>
               <div>
                 <div className="tl-title">Bukti pembayaran dikirim</div>
-                <div className="text-xs text-muted">{inv.proof_name ?? 'bukti_transfer.jpg'}</div>
+                <div className="text-xs text-muted">{inv.payment_proof_url ?? 'bukti_transfer.jpg'}</div>
               </div>
             </li>
             <li className="current">

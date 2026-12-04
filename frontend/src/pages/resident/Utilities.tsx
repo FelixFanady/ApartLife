@@ -1,13 +1,14 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
 import { Badge, BarChart, SectionHead, rupiah } from '@/components/ui'
 import {
-  invoices,
+  createTokenPurchase,
   paymentStatus,
   tariffs,
-  tokenPurchases as seedTokens,
   unit,
+  useInvoices,
+  useTokenPurchases,
   utilityRecords,
   type TokenPurchase,
   type UtilityRecord,
@@ -27,23 +28,34 @@ const monthName = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { m
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 const kwhOf = (nominal: number) => Math.floor((nominal / tariffs.electricity.rate_per_unit) * 10) / 10
 
-/** Listrik: perkiraan dari tarif per kWh. Air: tagihan nyata (pemakaian + abonemen + admin). */
+/** Listrik: perkiraan dari tarif per kWh. Air: pemakaian * tarif dasar + biaya admin (sesuai utility_tariffs). */
 function costOf(r: UtilityRecord) {
   if (r.utility_type === 'water') {
     const t = tariffs.water
-    return Math.round(r.usage_total * t.rate_per_unit + t.abonemen + t.admin_fee)
+    return Math.round(r.usage_total * t.rate_per_unit + t.admin_fee)
   }
   return Math.round(r.usage_total * tariffs.electricity.rate_per_unit)
 }
 
 export default function Utilities() {
-  const [type, setType] = useState<UtilityType>('electricity')
+  const [params, setParams] = useSearchParams()
+  const tabParam = params.get('tab') as UtilityType | null
+  const [type, setType] = useState<UtilityType>(tabParam === 'water' ? 'water' : 'electricity')
   const records = utilityRecords[type]
   const [selIdx, setSelIdx] = useState(records.length - 1)
-  const [tokens, setTokens] = useState<TokenPurchase[]>(seedTokens)
+  const tokens = useTokenPurchases()
+  const invoices = useInvoices()
   const [nominal, setNominal] = useState(100_000)
-  const [notice, setNotice] = useState<number | null>(null)
+  const [notice, setNotice] = useState<{ amount: number; invoiceNumber: string } | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (tabParam === 'water' || tabParam === 'electricity') {
+      setType(tabParam)
+      setSelIdx(utilityRecords[tabParam].length - 1)
+      setParams({}, { replace: true })
+    }
+  }, [tabParam, setParams])
 
   const m = meta[type]
   const sel = records[selIdx]
@@ -60,8 +72,8 @@ export default function Utilities() {
   }
 
   const buy = () => {
-    setTokens((t) => [{ id: `t${t.length + 1}`, nominal, token_code: null, status: 'pending', created_at: 'Hari ini' }, ...t])
-    setNotice(total)
+    const inv = createTokenPurchase(nominal)
+    setNotice({ amount: inv.total_amount, invoiceNumber: inv.invoice_number })
   }
 
   const copy = (t: TokenPurchase) => {
@@ -88,7 +100,7 @@ export default function Utilities() {
         <div>
           <h1 className="h-page">Utilitas</h1>
           <div className="text-sm text-muted">
-            Unit {unit.unit_number} · {unit.tower_block}
+            Unit {unit.unit_number} · Tower {unit.tower_block}
           </div>
         </div>
         <div className="util-tabs" role="tablist" aria-label="Jenis utilitas">
@@ -141,7 +153,7 @@ export default function Utilities() {
         <div className="card-head">
           <div>
             <div className="h-card">Pembacaan meter</div>
-            <div className="text-xs text-muted">Dicatat petugas {fmtDate(sel.reading_date)}</div>
+            <div className="text-xs text-muted">Dicatat {fmtDate(sel.reading_date)}</div>
           </div>
           <Badge tone="success" pill>
             Tercatat
@@ -176,205 +188,204 @@ export default function Utilities() {
         </div>
       </section>
 
-      {/* Kolom kiri (desktop): grafik + riwayat meter. Di mobile urutannya diatur lewat CSS order. */}
+      {/* Kolom kiri (desktop): grafik + riwayat meter */}
       <div className="util-main">
-      {/* Grafik */}
-      <section className="card util-chart">
-        <div className="card-head">
-          <div>
-            <div className="h-card">Pemakaian 6 bulan</div>
-            <div className="text-xs text-muted">Pencet batang untuk melihat bulan lain · garis oranye = rata-rata</div>
+        {/* Grafik */}
+        <section className="card util-chart">
+          <div className="card-head">
+            <div>
+              <div className="h-card">Pemakaian 6 bulan</div>
+              <div className="text-xs text-muted">Pencet batang untuk melihat bulan lain · garis oranye = rata-rata</div>
+            </div>
           </div>
-        </div>
-        <BarChart data={records.map((r) => ({ label: r.label, value: r.usage_total }))} highlight={selIdx} unit={m.unit} onSelect={setSelIdx} />
-        <div className="chart-foot">
-          <span className="text-muted">{monthName(sel.reading_date)}</span>
-          <span>
-            <b>
-              {num(sel.usage_total)} {m.unit}
-            </b>
-            <span className="text-muted"> · {rupiah(costOf(sel))}</span>
-          </span>
-        </div>
-      </section>
+          <BarChart data={records.map((r) => ({ label: r.label, value: r.usage_total }))} highlight={selIdx} unit={m.unit} onSelect={setSelIdx} />
+          <div className="chart-foot">
+            <span className="text-muted">{monthName(sel.reading_date)}</span>
+            <span>
+              <b>
+                {num(sel.usage_total)} {m.unit}
+              </b>
+              <span className="text-muted"> · {rupiah(costOf(sel))}</span>
+            </span>
+          </div>
+        </section>
 
-      {/* Riwayat pembacaan meter */}
-      <section className="card util-records">
-        <div className="card-head">
-          <div className="h-card">Riwayat pembacaan meter</div>
-          <span className="text-sm text-muted">{records.length} bulan</span>
-        </div>
-        <div className="table-wrap desktop-table">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Bulan</th>
-                <th className="num">Meter awal</th>
-                <th className="num">Meter akhir</th>
-                <th className="num">Pemakaian</th>
-                <th className="num">{isWater ? 'Tagihan' : 'Perkiraan'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...records].reverse().map((r) => {
-                const i = records.indexOf(r)
-                return (
-                  <tr key={r.id} className={`clickable ${i === selIdx ? 'sel' : ''}`} onClick={() => setSelIdx(i)}>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{monthName(r.reading_date)}</div>
-                      <div className="text-xs text-muted">Dibaca {fmtDate(r.reading_date)}</div>
-                    </td>
-                    <td className="num">{num(r.initial_meter, 2)}</td>
-                    <td className="num">{num(r.final_meter, 2)}</td>
-                    <td className="num" style={{ fontWeight: 700 }}>
-                      {num(r.usage_total)} {m.unit}
-                    </td>
-                    <td className="num">{rupiah(costOf(r))}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="list mobile-list">
-          {[...records].reverse().map((r) => {
-            const i = records.indexOf(r)
-            return (
-              <button key={r.id} className={`record-row ${i === selIdx ? 'sel' : ''}`} onClick={() => setSelIdx(i)}>
-                <div style={{ minWidth: 0 }}>
-                  <div className="row-title">{monthName(r.reading_date)}</div>
-                  <div className="row-sub">
-                    {num(r.initial_meter)} → {num(r.final_meter)}
+        {/* Riwayat pembacaan meter */}
+        <section className="card util-records">
+          <div className="card-head">
+            <div className="h-card">Riwayat pembacaan meter</div>
+            <span className="text-sm text-muted">{records.length} bulan</span>
+          </div>
+          <div className="table-wrap desktop-table">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Bulan</th>
+                  <th className="num">Meter awal</th>
+                  <th className="num">Meter akhir</th>
+                  <th className="num">Pemakaian</th>
+                  <th className="num">{isWater ? 'Tagihan' : 'Perkiraan'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...records].reverse().map((r) => {
+                  const i = records.indexOf(r)
+                  return (
+                    <tr key={r.id} className={`clickable ${i === selIdx ? 'sel' : ''}`} onClick={() => setSelIdx(i)}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{monthName(r.reading_date)}</div>
+                        <div className="text-xs text-muted">Dibaca {fmtDate(r.reading_date)}</div>
+                      </td>
+                      <td className="num">{num(r.initial_meter, 2)}</td>
+                      <td className="num">{num(r.final_meter, 2)}</td>
+                      <td className="num" style={{ fontWeight: 700 }}>
+                        {num(r.usage_total)} {m.unit}
+                      </td>
+                      <td className="num">{rupiah(costOf(r))}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="list mobile-list">
+            {[...records].reverse().map((r) => {
+              const i = records.indexOf(r)
+              return (
+                <button key={r.id} className={`record-row ${i === selIdx ? 'sel' : ''}`} onClick={() => setSelIdx(i)}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row-title">{monthName(r.reading_date)}</div>
+                    <div className="row-sub">
+                      {num(r.initial_meter)} → {num(r.final_meter)}
+                    </div>
                   </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <b>
-                    {num(r.usage_total)} {m.unit}
-                  </b>
-                  <div className="row-sub">{rupiah(costOf(r))}</div>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+                  <div style={{ textAlign: 'right' }}>
+                    <b>
+                      {num(r.usage_total)} {m.unit}
+                    </b>
+                    <div className="row-sub">{rupiah(costOf(r))}</div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </section>
       </div>
 
       {/* Kolom kanan (desktop): beli token / tagihan air + riwayat token */}
       <div className="util-aside">
-      {/* Sisi kanan: beli token (listrik) atau tagihan air */}
-      {!isWater ? (
-        <section className="card util-side">
-          <div className="card-head">
-            <div>
-              <div className="h-card">Beli token listrik</div>
-              <div className="text-xs text-muted">Kode token muncul setelah pembayaran lunas</div>
-            </div>
-            <span className="stat-icon util-bolt">
-              <Icon name="bolt" size={18} />
-            </span>
-          </div>
-          <div className="nominal-grid" role="group" aria-label="Pilih nominal">
-            {NOMINALS.map((n) => (
-              <button key={n} className="nominal" aria-pressed={nominal === n} onClick={() => setNominal(n)}>
-                {n >= 1_000_000 ? 'Rp1 jt' : `Rp${n / 1000}rb`}
-                <span>≈ {num(kwhOf(n), 1)} kWh</span>
-              </button>
-            ))}
-          </div>
-          <div className="sum">
-            <div className="between">
-              <span className="text-muted">Nominal token</span>
-              <span>{rupiah(nominal)}</span>
-            </div>
-            <div className="between">
-              <span className="text-muted">Biaya admin</span>
-              <span>{rupiah(tariffs.electricity.admin_fee)}</span>
-            </div>
-            <div className="divider" />
-            <div className="between">
-              <b>Total bayar</b>
-              <b>{rupiah(total)}</b>
-            </div>
-          </div>
-          <button className="btn btn-primary btn-block" style={{ height: 48 }} onClick={buy}>
-            Beli token
-          </button>
-          {notice !== null && (
-            <div className="notice" style={{ alignItems: 'flex-start' }}>
-              <Icon name="check" size={18} style={{ flex: 'none', marginTop: 2 }} />
-              <span>
-                Invoice {rupiah(notice)} dibuat.{' '}
-                <Link to="/app/tagihan" style={{ textDecoration: 'underline' }}>
-                  Bayar di Tagihan
-                </Link>
-              </span>
-            </div>
-          )}
-        </section>
-      ) : (
-        latestWaterInv && (
+        {!isWater ? (
           <section className="card util-side">
             <div className="card-head">
               <div>
-                <div className="h-card">Tagihan air terakhir</div>
-                <div className="text-xs text-muted">{latestWaterInv.invoice_number}</div>
+                <div className="h-card">Beli token listrik</div>
+                <div className="text-xs text-muted">Kode token muncul setelah pembayaran lunas</div>
               </div>
-              <span className="stat-icon util-drop">
-                <Icon name="droplet" size={18} />
+              <span className="stat-icon util-bolt">
+                <Icon name="bolt" size={18} />
               </span>
             </div>
-            <div>
-              <div className="num-xl">{rupiah(latestWaterInv.total_amount)}</div>
-              <Badge tone={paymentStatus[latestWaterInv.payment_status].tone}>{paymentStatus[latestWaterInv.payment_status].label}</Badge>
+            <div className="nominal-grid" role="group" aria-label="Pilih nominal">
+              {NOMINALS.map((n) => (
+                <button key={n} className="nominal" aria-pressed={nominal === n} onClick={() => setNominal(n)}>
+                  {n >= 1_000_000 ? 'Rp1 jt' : `Rp${n / 1000}rb`}
+                  <span>≈ {num(kwhOf(n), 1)} kWh</span>
+                </button>
+              ))}
             </div>
             <div className="sum">
-              {latestWaterInv.items.map((it) => (
-                <div className="between" key={it.label}>
-                  <span className="text-muted">{it.label}</span>
-                  <span>{rupiah(it.amount)}</span>
+              <div className="between">
+                <span className="text-muted">Nominal token</span>
+                <span>{rupiah(nominal)}</span>
+              </div>
+              <div className="between">
+                <span className="text-muted">Biaya admin</span>
+                <span>{rupiah(tariffs.electricity.admin_fee)}</span>
+              </div>
+              <div className="divider" />
+              <div className="between">
+                <b>Total bayar</b>
+                <b>{rupiah(total)}</b>
+              </div>
+            </div>
+            <button className="btn btn-primary btn-block" style={{ height: 48 }} onClick={buy}>
+              Beli token
+            </button>
+            {notice !== null && (
+              <div className="notice" style={{ alignItems: 'flex-start' }}>
+                <Icon name="check" size={18} style={{ flex: 'none', marginTop: 2 }} />
+                <span>
+                  Invoice {notice.invoiceNumber} ({rupiah(notice.amount)}) dibuat.{' '}
+                  <Link to="/app/tagihan" style={{ textDecoration: 'underline' }}>
+                    Bayar di Tagihan
+                  </Link>
+                </span>
+              </div>
+            )}
+          </section>
+        ) : (
+          latestWaterInv && (
+            <section className="card util-side">
+              <div className="card-head">
+                <div>
+                  <div className="h-card">Tagihan air terakhir</div>
+                  <div className="text-xs text-muted">{latestWaterInv.invoice_number}</div>
+                </div>
+                <span className="stat-icon util-drop">
+                  <Icon name="droplet" size={18} />
+                </span>
+              </div>
+              <div>
+                <div className="num-xl">{rupiah(latestWaterInv.total_amount)}</div>
+                <Badge tone={paymentStatus[latestWaterInv.payment_status].tone}>{paymentStatus[latestWaterInv.payment_status].label}</Badge>
+              </div>
+              <div className="sum">
+                {latestWaterInv.items.map((it) => (
+                  <div className="between" key={it.label}>
+                    <span className="text-muted">{it.label}</span>
+                    <span>{rupiah(it.amount)}</span>
+                  </div>
+                ))}
+              </div>
+              <Link to="/app/tagihan" className="btn btn-primary btn-block" style={{ height: 48 }}>
+                Lihat di Tagihan
+              </Link>
+            </section>
+          )
+        )}
+
+        {/* Riwayat token */}
+        {!isWater && (
+          <section className="util-history">
+            <SectionHead title="Riwayat token" action={<span className="text-sm text-muted">{tokens.length} transaksi</span>} />
+            <div className="list">
+              {tokens.map((t) => (
+                <div key={t.id} className="row token-row">
+                  <span className="row-icon util-bolt">
+                    <Icon name="bolt" size={20} />
+                  </span>
+                  <div className="row-main">
+                    <div className="row-title">
+                      {rupiah(t.nominal)} <span className="text-xs text-muted">≈ {num(kwhOf(t.nominal), 1)} kWh</span>
+                    </div>
+                    <div className={`row-sub ${t.token_code ? 'token-code' : ''}`}>{t.token_code ?? 'Menunggu pembayaran'}</div>
+                  </div>
+                  <div className="row-end">
+                    {t.token_code ? (
+                      <button className="btn btn-soft btn-sm" onClick={() => copy(t)} aria-label="Salin kode token">
+                        <Icon name={copiedId === t.id ? 'check' : 'copy'} size={15} />
+                        {copiedId === t.id ? 'Tersalin' : 'Salin'}
+                      </button>
+                    ) : (
+                      <Badge tone={t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'failed' ? 'Gagal' : 'Pending'}</Badge>
+                    )}
+                    <span className="text-xs text-muted">{t.invoice_number}</span>
+                  </div>
                 </div>
               ))}
             </div>
-            <Link to="/app/tagihan" className="btn btn-primary btn-block" style={{ height: 48 }}>
-              Lihat di Tagihan
-            </Link>
           </section>
-        )
-      )}
-
-      {/* Riwayat token */}
-      {!isWater && (
-        <section className="util-history">
-          <SectionHead title="Riwayat token" action={<span className="text-sm text-muted">{tokens.length} transaksi</span>} />
-          <div className="list">
-            {tokens.map((t) => (
-              <div key={t.id} className="row token-row">
-                <span className="row-icon util-bolt">
-                  <Icon name="bolt" size={20} />
-                </span>
-                <div className="row-main">
-                  <div className="row-title">
-                    {rupiah(t.nominal)} <span className="text-xs text-muted">≈ {num(kwhOf(t.nominal), 1)} kWh</span>
-                  </div>
-                  <div className={`row-sub ${t.token_code ? 'token-code' : ''}`}>{t.token_code ?? 'Menunggu pembayaran'}</div>
-                </div>
-                <div className="row-end">
-                  {t.token_code ? (
-                    <button className="btn btn-soft btn-sm" onClick={() => copy(t)} aria-label="Salin kode token">
-                      <Icon name={copiedId === t.id ? 'check' : 'copy'} size={15} />
-                      {copiedId === t.id ? 'Tersalin' : 'Salin'}
-                    </button>
-                  ) : (
-                    <Badge tone="warning">Pending</Badge>
-                  )}
-                  <span className="text-xs text-muted">{t.created_at}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+        )}
       </div>
     </div>
   )

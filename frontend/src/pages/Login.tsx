@@ -3,14 +3,18 @@ import { useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { roleLabel, useAuth, type Role } from '@/auth/AuthContext'
 
-const roles: Role[] = ['admin', 'security', 'resident', 'technician', 'laundry_staff']
+const roles: Role[] = ['admin', 'resident', 'technician']
 
 const demoName: Record<Role, string> = {
   admin: 'Sari Wulandari',
   resident: 'Budi Santoso',
-  security: 'Joko Prasetyo',
   technician: 'Andi Pratama',
-  laundry_staff: 'Maya Lestari',
+}
+
+const demoEmail: Record<Role, string> = {
+  admin: 'sari.wulandari@hunianhub.id',
+  resident: 'budi.santoso@hunianhub.id',
+  technician: 'andi.pratama@hunianhub.id',
 }
 
 function Towers() {
@@ -87,16 +91,16 @@ export default function Login() {
         <div style={{ display: 'grid', gap: 12 }}>
           <h1 className="login-headline">Hidup nyaman dan terhubung di setiap tower.</h1>
           <p className="text-sm" style={{ opacity: 0.8, maxWidth: 440 }}>
-            Satu portal untuk pengelola properti, security, teknisi, staf laundry, dan penghuni.
+            Satu portal untuk pengelola properti, teknisi, dan penghuni.
           </p>
         </div>
 
         <div className="login-facts">
-          <span>Tower A & Tower B</span>
+          <span>Tower B1, B2 & B3</span>
           <span>·</span>
-          <span>480 Unit Hunian</span>
+          <span>500 Unit Hunian</span>
           <span>·</span>
-          <span>Gerbang & Concierge 24/7</span>
+          <span>Akses RFID & Layanan Terpadu</span>
         </div>
       </section>
 
@@ -140,7 +144,15 @@ export default function Login() {
             <span className="field-label">Akses portal</span>
             <div className="segmented" role="group" aria-label="Pilih role">
               {roles.map((r) => (
-                <button type="button" key={r} aria-pressed={role === r} onClick={() => setRole(r)}>
+                <button
+                  type="button"
+                  key={r}
+                  aria-pressed={role === r}
+                  onClick={() => {
+                    setRole(r)
+                    setEmail(demoEmail[r])
+                  }}
+                >
                   {roleLabel[r]}
                 </button>
               ))}

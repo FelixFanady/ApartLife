@@ -1,14 +1,12 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 
-// Role sesuai kolom profiles.role
-export type Role = 'admin' | 'resident' | 'laundry_staff' | 'security' | 'technician'
+// Role sesuai kolom profiles.role di dokumen AoL (admin, resident, technician)
+export type Role = 'admin' | 'resident' | 'technician'
 
 export const roleLabel: Record<Role, string> = {
   admin: 'Admin',
-  resident: 'Resident',
-  security: 'Security',
+  resident: 'Penghuni',
   technician: 'Teknisi',
-  laundry_staff: 'Laundry',
 }
 
 type Session = { name: string; email: string; role: Role }
@@ -21,12 +19,21 @@ type AuthValue = {
 
 const AuthCtx = createContext<AuthValue | null>(null)
 const KEY = 'hunianhub.session'
+const VALID_ROLES: Role[] = ['admin', 'resident', 'technician']
 
 // Sementara disimpan di localStorage. Nanti diganti Supabase Auth signInWithPassword().
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => {
     const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as Session) : null
+    if (!raw) return null
+    try {
+      const parsed = JSON.parse(raw) as Session
+      if (parsed && VALID_ROLES.includes(parsed.role)) return parsed
+    } catch {
+      // Abaikan sesi tersimpan yang tidak valid
+    }
+    localStorage.removeItem(KEY)
+    return null
   })
 
   const login = (s: Session) => {

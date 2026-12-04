@@ -114,6 +114,7 @@ function TicketDetail({ t, load, onUpdate }: { t: ATicket; load: (n: string) => 
         items={[
           ['Kategori', ticketCategory[t.category].label],
           ['Dilaporkan', fmtDate(t.created_at)],
+          ...(t.resolved_at ? ([['Selesai', fmtDate(t.resolved_at)]] as [string, string][]) : []),
           ['Status', <Badge key="s" tone={ticketStatus[t.status].tone}>{ticketStatus[t.status].label}</Badge>],
           ['Teknisi', t.technician ?? 'Belum ada'],
         ]}

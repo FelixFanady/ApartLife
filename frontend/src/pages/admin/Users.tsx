@@ -19,14 +19,13 @@ import {
   Toast,
   ToggleRow,
   Toolbar,
-  fmtDate,
   match,
 } from '@/components/AdminKit'
 import { roleLabel, type Role } from '@/auth/AuthContext'
 import { aUnits, aUsers, type AUser } from '@/data/admin'
 
 type Filter = 'all' | Role
-const roles: Role[] = ['resident', 'admin', 'security', 'technician', 'laundry_staff']
+const roles: Role[] = ['resident', 'admin', 'technician']
 const initials = (n: string) => n.split(' ').map((w) => w[0]).slice(0, 2).join('')
 
 export default function AdminUsers() {
@@ -59,7 +58,7 @@ export default function AdminUsers() {
     <div className="adm">
       <PageHead
         title="Pengguna"
-        desc="Akun penghuni dan staf beserta hak aksesnya"
+        desc="Akun penghuni (owner/tenant), admin pengelola, dan teknisi"
         action={
           <button
             className="btn btn-primary"
@@ -76,7 +75,7 @@ export default function AdminUsers() {
         items={[
           { label: 'Total akun', value: list.length },
           { label: 'Penghuni', value: count('resident'), sub: `${list.filter((u) => u.role === 'resident' && u.resident_type === 'tenant').length} penyewa` },
-          { label: 'Staf', value: list.length - count('resident'), sub: 'Admin, security, teknisi, laundry' },
+          { label: 'Staf', value: list.length - count('resident'), sub: `${count('admin')} admin · ${count('technician')} teknisi` },
           { label: 'Nonaktif', value: list.filter((u) => !u.active).length, tone: 'warning' },
         ]}
       />
@@ -101,7 +100,7 @@ export default function AdminUsers() {
                 render: (u) => (
                   <div className="who">
                     <span className="avatar sm">{initials(u.full_name)}</span>
-                    <Cell main={u.full_name} sub={u.email} />
+                    <Cell main={u.full_name} sub={u.resident_type ? (u.resident_type === 'owner' ? 'Owner' : 'Tenant') : u.email} />
                   </div>
                 ),
               },
@@ -144,13 +143,13 @@ function UserForm({ user, onSave }: { user: AUser | null; onSave: (u: AUser) => 
           items={[
             ['Role', roleLabel[user.role]],
             ['Unit', user.unit ?? '-'],
-            ['Terdaftar', fmtDate(user.created_at)],
+            ['Telepon', user.phone_number],
           ]}
         />
       )}
       <Section title={user ? 'Ubah akun' : 'Data akun'}>
         <TextField label="Nama lengkap" icon="user" value={name} onChange={setName} maxLength={150} />
-        <TextField label="Email" icon="mail" type="email" value={email} onChange={setEmail} placeholder="nama@email.com" />
+        <TextField label="Email (Auth)" icon="mail" type="email" value={email} onChange={setEmail} placeholder="nama@email.com" />
         <TextField label="Nomor telepon" icon="phone" type="tel" value={phone} onChange={setPhone} maxLength={20} />
         <SelectField label="Role" value={role} onChange={(v) => setRole(v as Role)} options={roles.map((r) => ({ value: r, label: roleLabel[r] }))} />
         {role === 'resident' && (
@@ -159,15 +158,15 @@ function UserForm({ user, onSave }: { user: AUser | null; onSave: (u: AUser) => 
               label="Unit"
               value={unit}
               onChange={setUnit}
-              options={[...aUnits].sort((a, b) => a.unit_number.localeCompare(b.unit_number)).map((u) => ({ value: u.unit_number, label: `${u.unit_number} · ${u.tower_block}` }))}
+              options={[...aUnits].sort((a, b) => a.unit_number.localeCompare(b.unit_number)).map((u) => ({ value: u.unit_number, label: `${u.unit_number} · Tower ${u.tower_block}` }))}
             />
             <Segmented
               label="Jenis penghuni"
               value={type}
               onChange={setType}
               options={[
-                { value: 'owner', label: 'Pemilik' },
-                { value: 'tenant', label: 'Penyewa' },
+                { value: 'owner', label: 'Pemilik (Owner)' },
+                { value: 'tenant', label: 'Penyewa (Tenant)' },
               ]}
             />
           </>
@@ -188,7 +187,6 @@ function UserForm({ user, onSave }: { user: AUser | null; onSave: (u: AUser) => 
               unit: role === 'resident' ? unit : null,
               resident_type: role === 'resident' ? type : null,
               active,
-              created_at: user?.created_at ?? '2026-11-28',
             })
           }
         >
