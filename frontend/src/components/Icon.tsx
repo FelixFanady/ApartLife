@@ -55,6 +55,8 @@ const paths = {
   pinTop: 'M9 3h6l-1 6 3 3H7l3-3zM12 12v9',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
+  share: 'M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5',
+  smartphone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01',
 } as const
 
 export type IconName = keyof typeof paths

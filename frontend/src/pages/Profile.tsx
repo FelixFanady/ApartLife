@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
+import { Badge } from '@/components/ui'
 import { roleLabel, useAuth } from '@/auth/AuthContext'
 import { TextField, Toast } from '@/components/PageKit'
 import { residentAccessCards, unit } from '@/data/mock'
+import { triggerInstall, usePwa } from '@/pwa'
 
 export default function Profile() {
   const { session, login, logout } = useAuth()
+  const pwa = usePwa()
   const [editing, setEditing] = useState(false)
   const [changingPw, setChangingPw] = useState(false)
+  const [showPwaInfo, setShowPwaInfo] = useState(false)
   const [name, setName] = useState(session?.name ?? '')
   const [phone, setPhone] = useState('0812 3456 7890')
   const [oldPw, setOldPw] = useState('')
@@ -35,6 +39,15 @@ export default function Profile() {
     setNewPw('')
     setChangingPw(false)
     setToast('Password berhasil diperbarui.')
+  }
+
+  const installApp = async () => {
+    if (pwa.canInstall) {
+      const outcome = await triggerInstall()
+      if (outcome === 'accepted') setToast('HunianHub terpasang di layar utama.')
+      return
+    }
+    setShowPwaInfo((v) => !v)
   }
 
   return (
@@ -141,7 +154,46 @@ export default function Profile() {
             <span className="row-main row-title">Ganti password</span>
             <Icon name={changingPw ? 'chevronDown' : 'chevronRight'} size={18} style={{ color: 'var(--muted)' }} />
           </button>
+
+          <div className="divider" style={{ margin: '0 14px' }} />
+          <button className="row" style={{ width: '100%', boxShadow: 'none', textAlign: 'left' }} onClick={installApp}>
+            <span className="row-icon" style={{ width: 40, height: 40 }}>
+              <Icon name="smartphone" size={18} />
+            </span>
+            <div className="row-main">
+              <div className="row-title">Aplikasi Mobile (PWA)</div>
+              <div className="row-sub">
+                {pwa.isStandalone ? 'Terpasang di layar utama' : pwa.canInstall ? 'Siap dipasang di perangkat ini' : 'Panduan pasang Android & iOS'}
+              </div>
+            </div>
+            <Badge tone={pwa.isOnline ? 'success' : 'warning'}>{pwa.isOnline ? 'Online' : 'Offline'}</Badge>
+          </button>
         </section>
+
+        {showPwaInfo && (
+          <section className="card stack">
+            <div className="between">
+              <div className="h-card">Pasang HunianHub di HP</div>
+              <Badge tone={pwa.isStandalone ? 'success' : 'info'}>{pwa.isStandalone ? 'Terpasang' : pwa.isIos ? 'iOS Safari' : 'Android / Web'}</Badge>
+            </div>
+            {pwa.isStandalone ? (
+              <p className="text-sm text-muted">Aplikasi sudah berjalan dalam mode layar penuh (Standalone PWA) dan mendukung cache offline.</p>
+            ) : (
+              <ol className="pwa-steps">
+                <li>
+                  <b>iPhone / iPad (Safari):</b> Ketuk ikon Bagikan
+                  <span className="pwa-inline-badge" aria-hidden="true">
+                    <Icon name="share" size={13} />
+                  </span>
+                  lalu pilih <b>Tambah ke Layar Utama</b>.
+                </li>
+                <li>
+                  <b>Android (Chrome):</b> Ketuk menu titik tiga (⋮) di kanan atas lalu pilih <b>Tambahkan ke layar utama</b> atau <b>Pasang aplikasi</b>.
+                </li>
+              </ol>
+            )}
+          </section>
+        )}
 
         {editing && (
           <section className="card stack">

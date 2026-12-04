@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { roleLabel, useAuth } from '@/auth/AuthContext'
+import { applyPwaUpdate, dismissInstallBanner, triggerInstall, usePwa } from '@/pwa'
 import { navByRole, type NavItem } from './nav'
 
 /** Menu dengan submenu: di desktop turun ke bawah saat di-hover, di HP dibuka dengan dipencet. */
@@ -43,9 +44,22 @@ function SideGroup({ item }: { item: NavItem }) {
 export function AppShell() {
   const { session, logout } = useAuth()
   const [drawer, setDrawer] = useState(false)
+  const [iosGuide, setIosGuide] = useState(false)
   const { pathname } = useLocation()
+  const pwa = usePwa()
 
   useEffect(() => setDrawer(false), [pathname])
+
+  useEffect(() => {
+    if (!iosGuide) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setIosGuide(false)
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [iosGuide])
 
   if (!session) return null
   const items = navByRole[session.role]
@@ -54,6 +68,19 @@ export function AppShell() {
     .map((w) => w[0])
     .slice(0, 2)
     .join('')
+
+  const showInstallBtn = !pwa.isStandalone && (pwa.canInstall || pwa.isIos)
+  const showBanner = showInstallBtn && !pwa.dismissed
+
+  const handleInstallClick = async () => {
+    if (pwa.canInstall) {
+      await triggerInstall()
+      return
+    }
+    if (pwa.isIos) {
+      setIosGuide(true)
+    }
+  }
 
   return (
     <div className="shell">
@@ -103,8 +130,28 @@ export function AppShell() {
             <button className="icon-btn menu-btn" aria-label="Buka menu" onClick={() => setDrawer(true)}>
               <Icon name="menu" />
             </button>
+            <div className="m-brand m-only">
+              <span className="m-brand-mark">
+                <Icon name="building" size={17} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="m-brand-title">HunianHub</div>
+                <div className="m-brand-sub">{roleLabel[session.role]}</div>
+              </div>
+            </div>
           </div>
           <div className="topbar-actions">
+            {!pwa.isOnline && (
+              <span className="offline-pill" role="status">
+                Offline
+              </span>
+            )}
+            {showInstallBtn && (
+              <button type="button" className="pwa-pill m-only" onClick={handleInstallClick}>
+                <Icon name="download" size={14} />
+                Pasang
+              </button>
+            )}
             <button className="icon-btn" aria-label="Notifikasi">
               <Icon name="bell" />
               <span className="dot" />
@@ -116,9 +163,83 @@ export function AppShell() {
         </header>
 
         <main className="content">
+          {pwa.updateReady && (
+            <div className="pwa-banner" role="status">
+              <span className="pwa-banner-icon">
+                <Icon name="sparkle" size={18} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>Pembaruan aplikasi siap</div>
+                <div className="text-xs text-muted">Muat ulang untuk memakai versi terbaru.</div>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={applyPwaUpdate}>
+                Perbarui
+              </button>
+            </div>
+          )}
+
+          {showBanner && (
+            <div className="pwa-banner m-only">
+              <span className="pwa-banner-icon">
+                <Icon name="smartphone" size={18} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>Pasang HunianHub di {pwa.isIos ? 'iPhone' : 'HP'}</div>
+                <div className="text-xs text-muted">
+                  {pwa.isIos ? 'Buka langsung dari layar utama seperti aplikasi native.' : 'Akses lebih cepat & mendukung tampilan layar penuh.'}
+                </div>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleInstallClick}>
+                {pwa.isIos ? 'Cara pasang' : 'Pasang'}
+              </button>
+              <button type="button" className="icon-btn" style={{ width: 32, height: 32 }} aria-label="Tutup ajakan pasang" onClick={dismissInstallBanner}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          )}
+
           <Outlet />
         </main>
       </div>
+
+      {/* Panduan pasang PWA khusus Safari iOS */}
+      {iosGuide && (
+        <>
+          <div className="scrim" onClick={() => setIosGuide(false)} />
+          <section className="adm-panel open" role="dialog" aria-modal="true" aria-label="Pasang di iPhone atau iPad">
+            <div className="sheet-handle" />
+            <div className="adm-panel-head">
+              <div>
+                <div className="h-card">Pasang HunianHub di iOS</div>
+                <div className="text-xs text-muted">Gunakan Safari untuk menambahkan ke Layar Utama</div>
+              </div>
+              <button type="button" className="icon-btn" aria-label="Tutup panduan" onClick={() => setIosGuide(false)}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div className="stack">
+              <ol className="pwa-steps">
+                <li>
+                  Ketuk tombol Bagikan
+                  <span className="pwa-inline-badge" aria-hidden="true">
+                    <Icon name="share" size={13} />
+                  </span>
+                  di bilah bawah/atas Safari.
+                </li>
+                <li>
+                  Gulir ke bawah lalu pilih <b>Tambah ke Layar Utama</b> (Add to Home Screen).
+                </li>
+                <li>
+                  Ketuk <b>Tambah</b> di pojok kanan atas untuk menyimpan ikon aplikasi.
+                </li>
+              </ol>
+              <button type="button" className="btn btn-primary btn-block" onClick={() => setIosGuide(false)}>
+                Mengerti
+              </button>
+            </div>
+          </section>
+        </>
+      )}
 
       <nav className="bottom-nav" aria-label="Navigasi cepat">
         {items

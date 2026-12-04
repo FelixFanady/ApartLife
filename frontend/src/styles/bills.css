@@ -20,8 +20,9 @@
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  margin: 0 -18px;
-  padding: 2px 18px;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 0;
 }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll .chip { flex: none; display: inline-flex; align-items: center; }
@@ -66,7 +67,10 @@
   bottom: 0;
   z-index: 50;
   max-height: 88vh;
+  max-height: calc(90dvh - env(safe-area-inset-top));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: var(--surface);
   border-radius: 24px 24px 0 0;
   padding: 10px 18px calc(24px + env(safe-area-inset-bottom));
@@ -158,6 +162,13 @@
 .timeline .current .tl-dot { border-color: var(--warning); box-shadow: 0 0 0 4px var(--warning-bg); }
 .tl-title { font-weight: 700; font-size: 14px; }
 
+@media (max-width: 479.98px) {
+  .bills-hero { padding: 18px; gap: 14px; }
+  .bills-hero-stats { gap: 8px; }
+  .bills-hero-stats .hero-stat { padding: 10px; gap: 8px; }
+  .bills-hero-stats .hero-stat-val { font-size: 13.5px; overflow-wrap: anywhere; }
+}
+
 /* ---------- Desktop ---------- */
 @media (min-width: 1024px) {
   .bills { gap: 20px; align-items: start; }
@@ -178,8 +189,8 @@
     left: auto;
     right: auto;
     z-index: auto;
-    max-height: none;
-    overflow: visible;
+    max-height: calc(100dvh - 116px);
+    overflow-y: auto;
     transform: none;
     visibility: visible;
     border-radius: var(--r-lg);

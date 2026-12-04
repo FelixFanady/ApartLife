@@ -551,8 +551,10 @@
     bottom: 0;
     z-index: 50;
     max-height: 90vh;
+    max-height: calc(90dvh - env(safe-area-inset-top));
     overflow-y: auto;
     overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     border-radius: 24px 24px 0 0;
     padding: 10px 18px calc(24px + env(safe-area-inset-bottom));
     box-shadow: var(--shadow-lg);
@@ -601,3 +603,14 @@
 .stepper.compact .step-dot { width: 26px; height: 26px; }
 .stepper.compact li::before { top: 12px; }
 .stepper.compact li.current .step-dot { box-shadow: 0 0 0 4px var(--green-100); }
+
+/* Penyesuaian layar kecil Android & iPhone (<= 480px) */
+@media (max-width: 479.98px) {
+  .fac-body { padding: 12px; gap: 10px; }
+  .stepper li { font-size: 9.5px; gap: 5px; }
+  .step-dot { width: 26px; height: 26px; }
+  .stepper li::before { top: 12px; }
+}
+@media (max-width: 359.98px) {
+  .fac-grid { grid-template-columns: minmax(0, 1fr); }
+}

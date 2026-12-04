@@ -10,6 +10,7 @@ html,
 body,
 #root {
   height: 100%;
+  overscroll-behavior-x: none;
 }
 
 body {
@@ -20,6 +21,8 @@ body {
   color: var(--ink);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
 }
 
 h1, h2, h3, h4, p {
@@ -38,6 +41,19 @@ button {
   border: none;
   background: none;
   padding: 0;
+}
+
+a,
+button,
+[role='button'],
+.chip,
+.nominal,
+.slot,
+.date-chip,
+.opt,
+.tile {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 input,
@@ -199,7 +215,7 @@ textarea {
 
 .segmented {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
   gap: 8px;
 }
 .segmented button {
@@ -251,6 +267,15 @@ textarea {
   font-size: 14px;
 }
 
+/* Hindari auto-zoom pada Safari iOS saat mengetik di input/select/textarea */
+@media (max-width: 1023.98px) {
+  .input input,
+  .input select,
+  .textarea {
+    font-size: 16px;
+  }
+}
+
 /* ---------- List rows (gaya daftar "Panels") ---------- */
 .list { display: grid; gap: 10px; }
 .row {
@@ -280,6 +305,7 @@ textarea {
 
 /* ---------- Grids ---------- */
 .stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.stack > * { min-width: 0; }
 .grid-2 { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-4 { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dash-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }

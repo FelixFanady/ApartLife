@@ -48,6 +48,9 @@
 .item-head .chev { color: var(--muted); transition: transform 0.2s; flex: none; }
 .item-card.open .item-head .chev { transform: rotate(180deg); }
 .item-body { padding: 0 16px 16px 74px; display: grid; gap: 12px; }
+@media (max-width: 639.98px) {
+  .item-body { padding: 0 14px 14px; }
+}
 .item-body .kv div { font-size: 13px; }
 .quote { padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 13.5px; color: var(--ink-2); }
 .quote.good { background: var(--success-bg); color: #1a6b43; }
