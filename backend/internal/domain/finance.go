@@ -5,48 +5,21 @@ import (
 	"time"
 )
 
-type TariffType string
-
-const (
-	TariffElectricityToken TariffType = "electricity_token"
-	TariffWater            TariffType = "water"
-	TariffIPL              TariffType = "ipl"
-)
-
-func (t TariffType) Valid() bool {
-	return t == TariffElectricityToken || t == TariffWater || t == TariffIPL
-}
-
-type UtilityTariff struct {
-	ID          string     `json:"id"`
-	UtilityType TariffType `json:"utility_type"`
-	RatePerUnit Decimal    `json:"rate_per_unit"`
-	AdminFee    Decimal    `json:"admin_fee"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-}
-
-type UtilityTariffRepository interface {
-	Create(ctx context.Context, t *UtilityTariff) error
-	GetByID(ctx context.Context, id string) (*UtilityTariff, error)
-	GetByType(ctx context.Context, t TariffType) (*UtilityTariff, error)
-	Update(ctx context.Context, t *UtilityTariff) error
-	List(ctx context.Context) ([]UtilityTariff, error)
-}
-
 type InvoiceType string
 
 const (
-	InvoiceIPL              InvoiceType = "ipl"
-	InvoiceWater            InvoiceType = "water"
 	InvoiceElectricityToken InvoiceType = "electricity_token"
-	InvoiceLaundry          InvoiceType = "laundry"
-	InvoiceCardReplacement  InvoiceType = "card_replacement"
+	InvoiceWater            InvoiceType = "water"
+	InvoiceIPL              InvoiceType = "ipl"
 	InvoicePermitDeposit    InvoiceType = "permit_deposit"
+	InvoiceCardReplacement  InvoiceType = "card_replacement"
+	InvoiceLaundry          InvoiceType = "laundry"
 )
 
 func (t InvoiceType) Valid() bool {
 	switch t {
-	case InvoiceIPL, InvoiceWater, InvoiceElectricityToken, InvoiceLaundry, InvoiceCardReplacement, InvoicePermitDeposit:
+	case InvoiceElectricityToken, InvoiceWater, InvoiceIPL,
+		InvoicePermitDeposit, InvoiceCardReplacement, InvoiceLaundry:
 		return true
 	}
 	return false
@@ -62,118 +35,85 @@ const (
 )
 
 func (s PaymentStatus) Valid() bool {
-	return s == PaymentUnpaid || s == PaymentPendingVerification || s == PaymentPaid || s == PaymentCancelled
+	switch s {
+	case PaymentUnpaid, PaymentPendingVerification, PaymentPaid, PaymentCancelled:
+		return true
+	}
+	return false
 }
 
 type Invoice struct {
 	ID              string        `json:"id"`
 	InvoiceNumber   string        `json:"invoice_number"`
-	UnitID          string        `json:"unit_id"`
-	Type            InvoiceType   `json:"invoice_type"`
+	UnitID          int           `json:"unit_id"`
+	InvoiceType     InvoiceType   `json:"invoice_type"`
 	TotalAmount     Decimal       `json:"total_amount"`
 	PaymentStatus   PaymentStatus `json:"payment_status"`
 	PaymentProofURL *string       `json:"payment_proof_url"`
 	DueDate         Date          `json:"due_date"`
 	PaidAt          *time.Time    `json:"paid_at"`
-	CreatedAt       time.Time     `json:"created_at"`
 }
 
-func (i *Invoice) SubmitProof(url string) error {
-	if i.PaymentStatus != PaymentUnpaid {
-		return InvalidState("invoice is %s, payment proof can only be submitted for unpaid invoices", i.PaymentStatus)
+func (inv Invoice) CanSubmitProof() error {
+	if inv.PaymentStatus != PaymentUnpaid {
+		return InvalidState("payment proof can only be submitted for unpaid invoices")
 	}
-	i.PaymentProofURL = &url
-	i.PaymentStatus = PaymentPendingVerification
 	return nil
 }
 
-func (i *Invoice) Verify(approve bool, now time.Time) error {
-	if i.PaymentStatus != PaymentPendingVerification {
-		return InvalidState("invoice is %s, only pending_verification invoices can be verified", i.PaymentStatus)
+func (inv Invoice) CanVerify() error {
+	if inv.PaymentStatus != PaymentPendingVerification {
+		return InvalidState("only pending_verification invoices can be verified")
 	}
-	if approve {
-		i.PaymentStatus = PaymentPaid
-		i.PaidAt = &now
-		return nil
-	}
-	i.PaymentStatus = PaymentUnpaid
-	i.PaymentProofURL = nil
 	return nil
 }
 
-func (i *Invoice) Cancel() error {
-	if i.PaymentStatus == PaymentPaid {
-		return InvalidState("a paid invoice cannot be cancelled")
+func (inv Invoice) CanCancel() error {
+	if inv.PaymentStatus != PaymentUnpaid && inv.PaymentStatus != PaymentPendingVerification {
+		return InvalidState("only unpaid or pending_verification invoices can be cancelled")
 	}
-	i.PaymentStatus = PaymentCancelled
 	return nil
 }
 
-func (i Invoice) IsOverdue(today Date) bool {
-	return (i.PaymentStatus == PaymentUnpaid || i.PaymentStatus == PaymentPendingVerification) &&
-		i.DueDate.Time().Before(today.Time())
-}
-
-type InvoiceFilter struct {
-	UnitID string
-	Type   InvoiceType
-	Status PaymentStatus
-	// Overdue restricts the result to unpaid invoices whose due date is before today.
-	Overdue bool
-	Search  string
-}
-
-type BillingSummary struct {
-	Total               int     `json:"total_invoices"`
-	Paid                int     `json:"paid"`
-	Unpaid              int     `json:"unpaid"`
-	PendingVerification int     `json:"pending_verification"`
-	Overdue             int     `json:"overdue"`
-	OutstandingAmount   Decimal `json:"outstanding_amount"`
-	PaidAmount          Decimal `json:"paid_amount"`
-}
-
-type InvoiceRepository interface {
-	Create(ctx context.Context, i *Invoice) error
-	GetByID(ctx context.Context, id string) (*Invoice, error)
-	Update(ctx context.Context, i *Invoice) error
-	List(ctx context.Context, f InvoiceFilter, p PageRequest) (Page[Invoice], error)
-	NextSequence(ctx context.Context) (int64, error)
-	Summary(ctx context.Context, today Date) (BillingSummary, error)
-	OutstandingForUnit(ctx context.Context, unitID string) (count int, total Decimal, err error)
-}
-
-type MeterType string
+type UtilityType string
 
 const (
-	MeterWater       MeterType = "water"
-	MeterElectricity MeterType = "electricity"
+	TariffElectricityToken UtilityType = "electricity_token"
+	TariffWater            UtilityType = "water"
+	TariffIPL              UtilityType = "ipl"
 )
 
-func (t MeterType) Valid() bool { return t == MeterWater || t == MeterElectricity }
+func (t UtilityType) Valid() bool {
+	return t == TariffElectricityToken || t == TariffWater || t == TariffIPL
+}
+
+type UtilityTariff struct {
+	ID          string      `json:"id"`
+	UtilityType UtilityType `json:"utility_type"`
+	RatePerUnit Decimal     `json:"rate_per_unit"`
+	AdminFee    Decimal     `json:"admin_fee"`
+}
+
+type RecordUtilityType string
+
+const (
+	RecordElectricity RecordUtilityType = "electricity"
+	RecordWater       RecordUtilityType = "water"
+)
+
+func (t RecordUtilityType) Valid() bool {
+	return t == RecordElectricity || t == RecordWater
+}
 
 type UtilityRecord struct {
-	ID           string    `json:"id"`
-	UnitID       string    `json:"unit_id"`
-	UtilityType  MeterType `json:"utility_type"`
-	InitialMeter Decimal   `json:"initial_meter"`
-	FinalMeter   Decimal   `json:"final_meter"`
-	UsageTotal   Decimal   `json:"usage_total"`
-	ReadingDate  Date      `json:"reading_date"`
-	InvoiceID    *string   `json:"invoice_id"`
-	InputtedBy   string    `json:"inputted_by"`
-}
-
-type UtilityRecordFilter struct {
-	UnitID string
-	Type   MeterType
-}
-
-type UtilityRecordRepository interface {
-	Create(ctx context.Context, r *UtilityRecord) error
-	GetByID(ctx context.Context, id string) (*UtilityRecord, error)
-	List(ctx context.Context, f UtilityRecordFilter, p PageRequest) (Page[UtilityRecord], error)
-	LastFinalMeter(ctx context.Context, unitID string, t MeterType) (Decimal, bool, error)
+	ID           string            `json:"id"`
+	UnitID       int               `json:"unit_id"`
+	UtilityType  RecordUtilityType `json:"utility_type"`
+	InitialMeter Decimal           `json:"initial_meter"`
+	FinalMeter   Decimal           `json:"final_meter"`
+	UsageTotal   Decimal           `json:"usage_total"`
+	ReadingDate  time.Time         `json:"reading_date"`
+	InvoiceID    *string           `json:"invoice_id"`
 }
 
 type TokenStatus string
@@ -186,23 +126,62 @@ const (
 
 type TokenPurchase struct {
 	ID        string      `json:"id"`
-	UnitID    string      `json:"unit_id"`
+	UnitID    int         `json:"unit_id"`
 	InvoiceID string      `json:"invoice_id"`
 	Nominal   Decimal     `json:"nominal"`
 	TokenCode *string     `json:"token_code"`
 	Status    TokenStatus `json:"status"`
-	CreatedAt time.Time   `json:"created_at"`
+}
+
+func IsValidTokenNominal(n Decimal) bool {
+	switch n.Hundredths() {
+	case 5000000, 10000000, 20000000, 50000000: // 50k, 100k, 200k, 500k
+		return true
+	}
+	return false
+}
+
+type InvoiceFilter struct {
+	UnitID        *int
+	InvoiceType   *InvoiceType
+	PaymentStatus *PaymentStatus
+}
+
+type UtilityRecordFilter struct {
+	UnitID      *int
+	UtilityType *RecordUtilityType
 }
 
 type TokenPurchaseFilter struct {
-	UnitID string
-	Status TokenStatus
+	UnitID *int
+	Status *TokenStatus
+}
+
+type InvoiceRepository interface {
+	List(ctx context.Context, f InvoiceFilter, p PageRequest) (Page[Invoice], error)
+	GetByID(ctx context.Context, id string) (Invoice, error)
+	Create(ctx context.Context, inv Invoice) (Invoice, error)
+	Update(ctx context.Context, inv Invoice) (Invoice, error)
+	NextIDAndNumber(ctx context.Context, now time.Time) (id string, number string, err error)
+}
+
+type TariffRepository interface {
+	List(ctx context.Context) ([]UtilityTariff, error)
+	GetByID(ctx context.Context, id string) (UtilityTariff, error)
+	GetByType(ctx context.Context, t UtilityType) (UtilityTariff, error)
+	Update(ctx context.Context, tariff UtilityTariff) (UtilityTariff, error)
+}
+
+type UtilityRecordRepository interface {
+	List(ctx context.Context, f UtilityRecordFilter, p PageRequest) (Page[UtilityRecord], error)
+	Create(ctx context.Context, r UtilityRecord) (UtilityRecord, error)
+	NextID(ctx context.Context) (string, error)
 }
 
 type TokenPurchaseRepository interface {
-	Create(ctx context.Context, t *TokenPurchase) error
-	GetByID(ctx context.Context, id string) (*TokenPurchase, error)
-	GetByInvoiceID(ctx context.Context, invoiceID string) (*TokenPurchase, error)
-	Update(ctx context.Context, t *TokenPurchase) error
 	List(ctx context.Context, f TokenPurchaseFilter, p PageRequest) (Page[TokenPurchase], error)
+	GetByInvoiceID(ctx context.Context, invoiceID string) (TokenPurchase, error)
+	Create(ctx context.Context, tp TokenPurchase) (TokenPurchase, error)
+	Update(ctx context.Context, tp TokenPurchase) (TokenPurchase, error)
+	NextID(ctx context.Context) (string, error)
 }

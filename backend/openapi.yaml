@@ -1,0 +1,989 @@
+openapi: 3.0.3
+info:
+  title: Residence Operations API (3NF)
+  version: 2.0.0
+  description: >
+    Backend API contract derived from LAPORAN ASSURANCE OF LEARNING.docx and
+    AoL Database DataSet.xlsx (3NF schema). Covers 5 modules: Profile, Invoice,
+    Listrik & Air, Maintenance, and Pinjem Tempat.
+servers:
+  - url: /api/v1
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: Profile
+  - name: Invoice
+  - name: Listrik & Air
+  - name: Maintenance
+  - name: Pinjem Tempat
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login with identifier and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier: { type: string, example: "RES-001" }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      access_token: { type: string }
+                      profile: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /me:
+    get:
+      tags: [Auth, Profile]
+      summary: Get current authenticated profile, unit, and access cards
+      responses:
+        "200":
+          description: Current user context
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      profile: { $ref: "#/components/schemas/Profile" }
+                      unit: { $ref: "#/components/schemas/Unit" }
+                      access_cards:
+                        type: array
+                        items: { $ref: "#/components/schemas/AccessCard" }
+    patch:
+      tags: [Auth, Profile]
+      summary: Update own full_name or phone_number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name: { type: string }
+                phone_number: { type: string }
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Profile" }
+
+  /me/password:
+    post:
+      tags: [Auth]
+      summary: Change own password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 8 }
+      responses:
+        "200": { description: Password updated }
+
+  /units:
+    get:
+      tags: [Profile]
+      summary: List units (admin)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: tower_block
+          in: query
+          schema: { type: string, enum: [B1, B2, B3] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [occupied, vacant] }
+        - name: floor
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Unit list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Unit" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Profile]
+      summary: Create unit (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnitInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Unit" }
+
+  /units/{id}:
+    get:
+      tags: [Profile]
+      summary: Get unit detail (admin, or resident for own unit)
+      parameters:
+        - $ref: "#/components/parameters/IntId"
+      responses:
+        "200":
+          description: Unit detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Unit" }
+    patch:
+      tags: [Profile]
+      summary: Update unit (admin)
+      parameters:
+        - $ref: "#/components/parameters/IntId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnitInput" }
+      responses:
+        "200":
+          description: Updated unit
+
+  /profiles:
+    get:
+      tags: [Profile]
+      summary: List profiles (admin)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: role
+          in: query
+          schema: { type: string, enum: [admin, resident, technician] }
+        - name: unit_id
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Profile list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Profile" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Profile]
+      summary: Create profile (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "201": { description: Created }
+
+  /profiles/{id}:
+    get:
+      tags: [Profile]
+      summary: Get profile detail (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200":
+          description: Profile detail
+    patch:
+      tags: [Profile]
+      summary: Update profile (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "200": { description: Updated }
+
+  /access-cards:
+    get:
+      tags: [Profile]
+      summary: List access cards (admin sees full rfid_uid; resident sees masked own unit cards)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: unit_id
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Access card list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccessCard" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Profile]
+      summary: Issue RFID access card (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unit_id, rfid_uid, holder_name, authorized_floor]
+              properties:
+                unit_id: { type: integer }
+                rfid_uid: { type: string }
+                holder_name: { type: string }
+                authorized_floor: { type: integer }
+      responses:
+        "201": { description: Created }
+
+  /access-cards/{id}:
+    patch:
+      tags: [Profile]
+      summary: Update RFID access card (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                unit_id: { type: integer }
+                holder_name: { type: string }
+                authorized_floor: { type: integer }
+      responses:
+        "200": { description: Updated }
+    delete:
+      tags: [Profile]
+      summary: Revoke RFID access card (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200": { description: Deleted }
+
+  /invoices:
+    get:
+      tags: [Invoice]
+      summary: List invoices (admin all, resident own unit)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: unit_id
+          in: query
+          schema: { type: integer }
+        - name: invoice_type
+          in: query
+          schema: { $ref: "#/components/schemas/InvoiceType" }
+        - name: payment_status
+          in: query
+          schema: { $ref: "#/components/schemas/PaymentStatus" }
+      responses:
+        "200":
+          description: Invoice list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Invoice" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Invoice]
+      summary: Create invoice (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unit_id, invoice_type, total_amount, due_date]
+              properties:
+                unit_id: { type: integer }
+                invoice_type: { $ref: "#/components/schemas/InvoiceType" }
+                total_amount: { type: number }
+                due_date: { type: string, format: date }
+      responses:
+        "201": { description: Created }
+
+  /invoices/{id}:
+    get:
+      tags: [Invoice]
+      summary: Get invoice detail
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200":
+          description: Invoice detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Invoice" }
+
+  /invoices/{id}/payment-proof:
+    post:
+      tags: [Invoice]
+      summary: Submit payment proof URL (resident)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_proof_url]
+              properties:
+                payment_proof_url: { type: string, format: uri }
+      responses:
+        "200": { description: Pending verification }
+
+  /invoices/{id}/verify:
+    post:
+      tags: [Invoice]
+      summary: Approve or reject invoice payment (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [approve, reject] }
+      responses:
+        "200": { description: Verified }
+
+  /invoices/{id}/cancel:
+    post:
+      tags: [Invoice]
+      summary: Cancel invoice (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200": { description: Cancelled }
+
+  /utility-tariffs:
+    get:
+      tags: [Listrik & Air]
+      summary: List master utility tariffs
+      responses:
+        "200":
+          description: Tariff list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/UtilityTariff" }
+
+  /utility-tariffs/{id}:
+    patch:
+      tags: [Listrik & Air]
+      summary: Update tariff rate or admin fee (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rate_per_unit: { type: number }
+                admin_fee: { type: number }
+      responses:
+        "200": { description: Updated }
+
+  /utility-records:
+    get:
+      tags: [Listrik & Air]
+      summary: List utility meter readings
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: unit_id
+          in: query
+          schema: { type: integer }
+        - name: utility_type
+          in: query
+          schema: { type: string, enum: [electricity, water] }
+      responses:
+        "200":
+          description: Utility records
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/UtilityRecord" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Listrik & Air]
+      summary: Create meter reading (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unit_id, utility_type, initial_meter, final_meter, reading_date]
+              properties:
+                unit_id: { type: integer }
+                utility_type: { type: string, enum: [electricity, water] }
+                initial_meter: { type: number }
+                final_meter: { type: number }
+                reading_date: { type: string, format: date-time }
+                generate_invoice: { type: boolean, default: false }
+      responses:
+        "201": { description: Created }
+
+  /token-purchases:
+    get:
+      tags: [Listrik & Air]
+      summary: List prepaid electricity token purchases
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: unit_id
+          in: query
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, success, failed] }
+      responses:
+        "200":
+          description: Token purchase list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TokenPurchase" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Listrik & Air]
+      summary: Buy prepaid electricity token (resident)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nominal]
+              properties:
+                nominal: { type: number, enum: [50000, 100000, 200000, 500000] }
+      responses:
+        "201":
+          description: Token purchase + invoice created
+
+  /maintenance-tickets:
+    get:
+      tags: [Maintenance]
+      summary: List maintenance tickets (scoped by role)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/TicketStatus" }
+        - name: priority
+          in: query
+          schema: { $ref: "#/components/schemas/TicketPriority" }
+        - name: category
+          in: query
+          schema: { $ref: "#/components/schemas/TicketCategory" }
+        - name: unit_id
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Ticket list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/MaintenanceTicket" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Maintenance]
+      summary: Create maintenance ticket (resident, admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, title, description, priority]
+              properties:
+                unit_id: { type: integer, nullable: true }
+                category: { $ref: "#/components/schemas/TicketCategory" }
+                title: { type: string }
+                description: { type: string }
+                photo_url: { type: string, nullable: true }
+                priority: { $ref: "#/components/schemas/TicketPriority" }
+      responses:
+        "201": { description: Created }
+
+  /maintenance-tickets/{id}:
+    get:
+      tags: [Maintenance]
+      summary: Get maintenance ticket detail
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200":
+          description: Ticket detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/MaintenanceTicket" }
+
+  /maintenance-tickets/{id}/assign:
+    post:
+      tags: [Maintenance]
+      summary: Assign technician to ticket (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigned_technician_id]
+              properties:
+                assigned_technician_id: { type: string }
+      responses:
+        "200": { description: Assigned }
+
+  /maintenance-tickets/{id}/status:
+    patch:
+      tags: [Maintenance]
+      summary: Update ticket status and resolution notes (technician, admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [in_progress, resolved, closed] }
+                resolution_notes: { type: string, nullable: true }
+      responses:
+        "200": { description: Status updated }
+
+  /facilities:
+    get:
+      tags: [Pinjem Tempat]
+      summary: List facilities
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Facility list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Facility" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Pinjem Tempat]
+      summary: Create facility (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FacilityInput" }
+      responses:
+        "201": { description: Created }
+
+  /facilities/{id}:
+    get:
+      tags: [Pinjem Tempat]
+      summary: Get facility detail
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200":
+          description: Facility detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Facility" }
+    patch:
+      tags: [Pinjem Tempat]
+      summary: Update facility (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FacilityInput" }
+      responses:
+        "200": { description: Updated }
+
+  /facilities/{id}/availability:
+    get:
+      tags: [Pinjem Tempat]
+      summary: Get facility slot availability for a date
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200": { description: Slot availability }
+
+  /facility-bookings:
+    get:
+      tags: [Pinjem Tempat]
+      summary: List facility bookings (admin all, resident own)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: facility_id
+          in: query
+          schema: { type: string }
+        - name: booking_date
+          in: query
+          schema: { type: string, format: date }
+        - name: status
+          in: query
+          schema: { type: string, enum: [confirmed, completed, cancelled] }
+      responses:
+        "200":
+          description: Booking list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/FacilityBooking" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+    post:
+      tags: [Pinjem Tempat]
+      summary: Book a facility slot (resident)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, booking_date, start_time, end_time]
+              properties:
+                facility_id: { type: string }
+                booking_date: { type: string, format: date }
+                start_time: { type: string, example: "09:00:00" }
+                end_time: { type: string, example: "11:00:00" }
+      responses:
+        "201": { description: Booking confirmed }
+        "409": { description: Slot full or inactive }
+
+  /facility-bookings/{id}/cancel:
+    post:
+      tags: [Pinjem Tempat]
+      summary: Cancel confirmed booking (resident own, admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200": { description: Cancelled }
+
+  /facility-bookings/{id}/complete:
+    post:
+      tags: [Pinjem Tempat]
+      summary: Mark confirmed booking completed (admin)
+      parameters:
+        - $ref: "#/components/parameters/StringId"
+      responses:
+        "200": { description: Completed }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 20, maximum: 100 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, default: 0, minimum: 0 }
+    IntId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    StringId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token
+
+  schemas:
+    PageMeta:
+      type: object
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        total: { type: integer }
+
+    Unit:
+      type: object
+      properties:
+        id: { type: integer }
+        unit_number: { type: string }
+        tower_block: { type: string, enum: [B1, B2, B3] }
+        floor: { type: integer }
+        status: { type: string, enum: [occupied, vacant] }
+
+    UnitInput:
+      type: object
+      required: [unit_number, tower_block, floor, status]
+      properties:
+        unit_number: { type: string }
+        tower_block: { type: string, enum: [B1, B2, B3] }
+        floor: { type: integer }
+        status: { type: string, enum: [occupied, vacant] }
+
+    Profile:
+      type: object
+      properties:
+        id: { type: string }
+        unit_id: { type: integer, nullable: true }
+        full_name: { type: string }
+        phone_number: { type: string }
+        role: { type: string, enum: [admin, resident, technician] }
+        resident_type:
+          type: string
+          nullable: true
+          enum: [Deposit Only, Deposit + Monthly Rent]
+
+    ProfileInput:
+      type: object
+      required: [full_name, phone_number, role]
+      properties:
+        unit_id: { type: integer, nullable: true }
+        full_name: { type: string }
+        phone_number: { type: string }
+        role: { type: string, enum: [admin, resident, technician] }
+        resident_type:
+          type: string
+          nullable: true
+          enum: [Deposit Only, Deposit + Monthly Rent]
+
+    AccessCard:
+      type: object
+      properties:
+        id: { type: string }
+        unit_id: { type: integer }
+        rfid_uid: { type: string }
+        holder_name: { type: string }
+        authorized_floor: { type: integer }
+
+    InvoiceType:
+      type: string
+      enum: [electricity_token, water, ipl, permit_deposit, card_replacement, laundry]
+
+    PaymentStatus:
+      type: string
+      enum: [unpaid, pending_verification, paid, cancelled]
+
+    Invoice:
+      type: object
+      properties:
+        id: { type: string }
+        invoice_number: { type: string }
+        unit_id: { type: integer }
+        invoice_type: { $ref: "#/components/schemas/InvoiceType" }
+        total_amount: { type: number }
+        payment_status: { $ref: "#/components/schemas/PaymentStatus" }
+        payment_proof_url: { type: string, nullable: true }
+        due_date: { type: string, format: date }
+        paid_at: { type: string, format: date-time, nullable: true }
+
+    UtilityTariff:
+      type: object
+      properties:
+        id: { type: string }
+        utility_type: { type: string, enum: [electricity_token, water, ipl] }
+        rate_per_unit: { type: number }
+        admin_fee: { type: number }
+
+    UtilityRecord:
+      type: object
+      properties:
+        id: { type: string }
+        unit_id: { type: integer }
+        utility_type: { type: string, enum: [electricity, water] }
+        initial_meter: { type: number }
+        final_meter: { type: number }
+        usage_total: { type: number }
+        reading_date: { type: string, format: date-time }
+        invoice_id: { type: string, nullable: true }
+
+    TokenPurchase:
+      type: object
+      properties:
+        id: { type: string }
+        unit_id: { type: integer }
+        invoice_id: { type: string }
+        nominal: { type: number, enum: [50000, 100000, 200000, 500000] }
+        token_code: { type: string, nullable: true }
+        status: { type: string, enum: [pending, success, failed] }
+
+    TicketCategory:
+      type: string
+      enum: [plumbing, electrical, hvac, no issue]
+
+    TicketPriority:
+      type: string
+      enum: [low, medium, high, urgent]
+
+    TicketStatus:
+      type: string
+      enum: [open, assigned, in_progress, resolved, closed]
+
+    MaintenanceTicket:
+      type: object
+      properties:
+        id: { type: string }
+        unit_id: { type: integer, nullable: true }
+        reported_by: { type: string }
+        assigned_technician_id: { type: string, nullable: true }
+        category: { $ref: "#/components/schemas/TicketCategory" }
+        title: { type: string }
+        description: { type: string }
+        photo_url: { type: string, nullable: true }
+        priority: { $ref: "#/components/schemas/TicketPriority" }
+        status: { $ref: "#/components/schemas/TicketStatus" }
+        resolution_notes: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
+
+    Facility:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        max_capacity: { type: integer }
+        open_time: { type: string }
+        close_time: { type: string }
+        slot_duration_minutes: { type: integer }
+        is_active: { type: boolean }
+
+    FacilityInput:
+      type: object
+      required: [name, max_capacity, open_time, close_time, slot_duration_minutes, is_active]
+      properties:
+        name: { type: string }
+        max_capacity: { type: integer }
+        open_time: { type: string }
+        close_time: { type: string }
+        slot_duration_minutes: { type: integer }
+        is_active: { type: boolean }
+
+    FacilityBooking:
+      type: object
+      properties:
+        id: { type: string }
+        facility_id: { type: string }
+        user_id: { type: string }
+        booking_date: { type: string, format: date }
+        start_time: { type: string }
+        end_time: { type: string }
+        status: { type: string, enum: [confirmed, completed, cancelled] }
+        created_at: { type: string, format: date-time }

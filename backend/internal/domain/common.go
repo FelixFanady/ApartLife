@@ -59,25 +59,23 @@ func IsKind(err error, kind Kind) bool {
 type Role string
 
 const (
-	RoleAdmin        Role = "admin"
-	RoleResident     Role = "resident"
-	RoleLaundryStaff Role = "laundry_staff"
-	RoleSecurity     Role = "security"
-	RoleTechnician   Role = "technician"
+	RoleAdmin      Role = "admin"
+	RoleResident   Role = "resident"
+	RoleTechnician Role = "technician"
 )
 
 func (r Role) Valid() bool {
 	switch r {
-	case RoleAdmin, RoleResident, RoleLaundryStaff, RoleSecurity, RoleTechnician:
+	case RoleAdmin, RoleResident, RoleTechnician:
 		return true
 	}
 	return false
 }
 
 type Principal struct {
-	UserID string
-	Role   Role
-	UnitID string
+	ProfileID string
+	Role      Role
+	UnitID    *int
 }
 
 func (p Principal) HasRole(roles ...Role) bool {
@@ -264,14 +262,19 @@ func (d *Date) UnmarshalJSON(b []byte) error {
 type TimeOfDay string
 
 func ParseTimeOfDay(s string) (TimeOfDay, error) {
-	t, err := time.Parse("15:04", s)
-	if err != nil {
-		return "", fmt.Errorf("invalid time %q, expected HH:MM", s)
+	if t, err := time.Parse("15:04:05", s); err == nil {
+		return TimeOfDay(t.Format("15:04:05")), nil
 	}
-	return TimeOfDay(t.Format("15:04")), nil
+	if t, err := time.Parse("15:04", s); err == nil {
+		return TimeOfDay(t.Format("15:04:05")), nil
+	}
+	return "", fmt.Errorf("invalid time %q, expected HH:MM:SS or HH:MM", s)
 }
 
 func (t TimeOfDay) Minutes() int {
+	if v, err := time.Parse("15:04:05", string(t)); err == nil {
+		return v.Hour()*60 + v.Minute()
+	}
 	v, err := time.Parse("15:04", string(t))
 	if err != nil {
 		return 0

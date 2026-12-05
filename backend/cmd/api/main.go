@@ -41,65 +41,52 @@ func run(log *slog.Logger) error {
 	}
 	defer db.Close()
 
-	hasher := security.NewBcryptHasher()
-	tokens := security.NewJWTIssuer(cfg.JWTSecret, cfg.TokenTTL)
-	users := postgres.NewUserRepo(db)
-	units := postgres.NewUnitRepo(db)
-
-	auth := usecase.NewAuthService(users, hasher, tokens)
-	admin := usecase.NewAdminService(units, users, hasher)
+	jwtSecret := cfg.JWTSecret
+	if cfg.AuthProvider == "supabase" {
+		jwtSecret = cfg.SupabaseJWTSecret
+	}
 
 	var clock domain.Clock = domain.SystemClock{}
+	hasher := security.NewBcryptHasher()
+	tokens := security.NewJWTIssuer(jwtSecret, cfg.TokenTTL)
+
+	units := postgres.NewUnitRepo(db)
+	profiles := postgres.NewProfileRepo(db)
 	cards := postgres.NewAccessCardRepo(db)
-	cardRequests := postgres.NewCardRequestRepo(db)
+	authRepo := postgres.NewAuthRepo(db)
 	invoices := postgres.NewInvoiceRepo(db)
-	packages := postgres.NewPackageRepo(db)
-	laundry := postgres.NewLaundryRepo(db)
+	tariffs := postgres.NewTariffRepo(db)
+	records := postgres.NewUtilityRecordRepo(db)
+	tokenPurchases := postgres.NewTokenPurchaseRepo(db)
+	tickets := postgres.NewTicketRepo(db)
 	facilities := postgres.NewFacilityRepo(db)
 	bookings := postgres.NewBookingRepo(db)
-	tickets := postgres.NewTicketRepo(db)
-	visitors := postgres.NewVisitorRepo(db)
-	permits := postgres.NewPermitRepo(db)
-	alerts := postgres.NewAlertRepo(db)
 
-	services := httpapi.Services{
-		Cards: usecase.NewCardService(db, clock, units, cards, cardRequests, invoices),
-		Billing: usecase.NewBillingService(db, clock, units, invoices, postgres.NewTariffRepo(db),
-			postgres.NewUtilityRecordRepo(db), postgres.NewTokenPurchaseRepo(db)),
-		Packages:      usecase.NewPackageService(clock, units, packages),
-		Laundry:       usecase.NewLaundryService(db, clock, laundry, invoices),
-		Facilities:    usecase.NewFacilityService(clock, facilities, bookings),
-		Maintenance:   usecase.NewMaintenanceService(clock, units, users, tickets),
-		Visitors:      usecase.NewVisitorService(clock, visitors),
-		Parking:       usecase.NewParkingService(db, units, postgres.NewParkingSlotRepo(db), postgres.NewVehicleRepo(db)),
-		Permits:       usecase.NewPermitService(db, clock, permits, invoices),
-		Emergency:     usecase.NewEmergencyService(clock, alerts),
-		LostFound:     usecase.NewLostFoundService(clock, postgres.NewLostFoundRepo(db)),
-		Announcements: usecase.NewAnnouncementService(postgres.NewAnnouncementRepo(db)),
-		Dashboard: usecase.NewDashboardService(usecase.DashboardDeps{
-			Clock: clock, Units: units, Users: users, Invoices: invoices, Tickets: tickets, Alerts: alerts,
-			CardRequests: cardRequests, Cards: cards, Permits: permits, Packages: packages, Laundry: laundry,
-			Visitors: visitors, Bookings: bookings,
-		}),
-	}
+	authSvc := usecase.NewAuthService(db, clock, profiles, authRepo, units, cards, hasher, tokens)
+	profileSvc := usecase.NewProfileService(db, clock, units, profiles, cards, authRepo, hasher)
+	billingSvc := usecase.NewBillingService(db, clock, units, invoices, tariffs, records, tokenPurchases)
+	maintSvc := usecase.NewMaintenanceService(clock, units, profiles, tickets)
+	facilitySvc := usecase.NewFacilityService(db, clock, facilities, bookings)
 
-	created, err := auth.BootstrapAdmin(ctx, cfg.BootstrapAdminEmail, cfg.BootstrapAdminPassword)
-	if err != nil {
-		return err
-	}
-	if created {
-		log.Info("bootstrap admin created", "email", cfg.BootstrapAdminEmail)
+	if cfg.AuthProvider == "local" {
+		created, err := authSvc.BootstrapAdmin(ctx, cfg.BootstrapAdminEmail, cfg.BootstrapAdminPassword)
+		if err != nil {
+			return err
+		}
+		if created {
+			log.Info("bootstrap admin created", "identifier", cfg.BootstrapAdminEmail)
+		}
 	}
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewServer(auth, admin, services, log).Handler(),
+		Handler:           httpapi.NewServer(authSvc, profileSvc, billingSvc, maintSvc, facilitySvc, cfg.CORSAllowedOrigins, log).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	log.Info("api listening", "addr", cfg.HTTPAddr)
+	log.Info("api listening", "addr", cfg.HTTPAddr, "auth_provider", cfg.AuthProvider)
 
 	select {
 	case err := <-errCh:

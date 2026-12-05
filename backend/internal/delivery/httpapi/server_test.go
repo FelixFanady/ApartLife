@@ -1,42 +1,46 @@
 package httpapi
 
 import (
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
-func newTestServer() *Server {
-	return NewServer(nil, nil, Services{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-}
+func TestRoutesAndUnauthorized(t *testing.T) {
+	srv := NewServer(nil, nil, nil, nil, nil, nil, nil)
+	h := srv.Handler()
 
-func TestRoutesRegisterWithoutConflict(t *testing.T) {
-	if newTestServer().Handler() == nil {
-		t.Fatal("handler is nil")
-	}
-}
-
-func TestProtectedRoutesRequireBearerToken(t *testing.T) {
-	h := newTestServer().Handler()
-	paths := []string{
-		"/api/v1/admin/invoices", "/api/v1/resident/dashboard", "/api/v1/security/visitor-passes",
-		"/api/v1/laundry/orders", "/api/v1/technician/maintenance-tickets", "/api/v1/announcements",
-	}
-	for _, path := range paths {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s: status = %d, want 401", path, rec.Code)
-		}
-	}
-}
-
-func TestHealthzIsPublic(t *testing.T) {
+	// Health check is public
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
-	newTestServer().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+		t.Fatalf("GET /healthz = %d, want 200", rec.Code)
+	}
+
+	// Protected routes across all 5 modules return 401 without bearer token
+	protected := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/me"},
+		{http.MethodGet, "/api/v1/units"},
+		{http.MethodGet, "/api/v1/profiles"},
+		{http.MethodGet, "/api/v1/access-cards"},
+		{http.MethodGet, "/api/v1/invoices"},
+		{http.MethodGet, "/api/v1/utility-tariffs"},
+		{http.MethodGet, "/api/v1/utility-records"},
+		{http.MethodGet, "/api/v1/token-purchases"},
+		{http.MethodGet, "/api/v1/maintenance-tickets"},
+		{http.MethodGet, "/api/v1/facilities"},
+		{http.MethodGet, "/api/v1/facility-bookings"},
+	}
+	for _, tc := range protected {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s = %d, want 401", tc.method, tc.path, rec.Code)
+		}
 	}
 }

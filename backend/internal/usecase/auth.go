@@ -2,9 +2,7 @@ package usecase
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
-	"net/mail"
+	"errors"
 	"strings"
 	"time"
 
@@ -17,187 +15,195 @@ type PasswordHasher interface {
 }
 
 type TokenIssuer interface {
-	Issue(userID string) (token string, expiresAt time.Time, err error)
-	Verify(token string) (userID string, err error)
-}
-
-const minPasswordLength = 8
-
-func validatePassword(p string) error {
-	if len(p) < minPasswordLength {
-		return domain.Invalid("password must be at least %d characters", minPasswordLength)
-	}
-	if len(p) > 72 {
-		return domain.Invalid("password must be at most 72 characters")
-	}
-	return nil
-}
-
-func normalizeEmail(email string) (string, error) {
-	addr, err := mail.ParseAddress(strings.TrimSpace(email))
-	if err != nil {
-		return "", domain.Invalid("email is not valid")
-	}
-	return strings.ToLower(addr.Address), nil
-}
-
-func randomPassword() (string, error) {
-	b := make([]byte, 10)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b), nil
+	Issue(profileID string) (string, time.Time, error)
+	Verify(token string) (string, error)
 }
 
 type AuthService struct {
-	users  domain.UserRepository
-	hasher PasswordHasher
-	tokens TokenIssuer
+	tx       domain.Transactor
+	clock    domain.Clock
+	profiles domain.ProfileRepository
+	auth     domain.AuthRepository
+	units    domain.UnitRepository
+	cards    domain.AccessCardRepository
+	hasher   PasswordHasher
+	tokens   TokenIssuer
 }
 
-func NewAuthService(users domain.UserRepository, hasher PasswordHasher, tokens TokenIssuer) *AuthService {
-	return &AuthService{users: users, hasher: hasher, tokens: tokens}
+func NewAuthService(
+	tx domain.Transactor,
+	clock domain.Clock,
+	profiles domain.ProfileRepository,
+	auth domain.AuthRepository,
+	units domain.UnitRepository,
+	cards domain.AccessCardRepository,
+	hasher PasswordHasher,
+	tokens TokenIssuer,
+) *AuthService {
+	return &AuthService{
+		tx: tx, clock: clock, profiles: profiles, auth: auth,
+		units: units, cards: cards, hasher: hasher, tokens: tokens,
+	}
 }
 
 type LoginResult struct {
-	Token     string       `json:"token"`
-	ExpiresAt time.Time    `json:"expires_at"`
-	User      *domain.User `json:"user"`
+	AccessToken string         `json:"access_token"`
+	ExpiresAt   time.Time      `json:"expires_at"`
+	Profile     domain.Profile `json:"profile"`
 }
 
-func (s *AuthService) Login(ctx context.Context, email, password string) (*LoginResult, error) {
-	invalid := domain.Unauthorized("invalid email or password")
+type MeResult struct {
+	Profile     domain.Profile      `json:"profile"`
+	Unit        *domain.Unit        `json:"unit,omitempty"`
+	AccessCards []domain.AccessCard `json:"access_cards,omitempty"`
+}
 
-	acc, err := s.users.GetAccountByEmail(ctx, strings.TrimSpace(email))
+func (s *AuthService) Login(ctx context.Context, identifier, password string) (LoginResult, error) {
+	identifier = strings.TrimSpace(identifier)
+	if identifier == "" || password == "" {
+		return LoginResult{}, domain.Invalid("identifier and password are required")
+	}
+	cred, profile, err := s.auth.GetByIdentifier(ctx, identifier)
 	if err != nil {
 		if domain.IsKind(err, domain.KindNotFound) {
-			return nil, invalid
+			return LoginResult{}, domain.Unauthorized("invalid credentials")
 		}
-		return nil, err
+		return LoginResult{}, err
 	}
-	if !s.hasher.Compare(acc.PasswordHash, password) {
-		return nil, invalid
+	if !s.hasher.Compare(cred.PasswordHash, password) {
+		return LoginResult{}, domain.Unauthorized("invalid credentials")
 	}
-	if !acc.IsActive {
-		return nil, domain.Forbidden("account is deactivated")
-	}
-	user, err := s.users.GetUser(ctx, acc.ID)
+	tok, exp, err := s.tokens.Issue(profile.ID)
 	if err != nil {
-		return nil, err
+		return LoginResult{}, err
 	}
-	token, exp, err := s.tokens.Issue(acc.ID)
-	if err != nil {
-		return nil, err
-	}
-	return &LoginResult{Token: token, ExpiresAt: exp, User: user}, nil
+	return LoginResult{AccessToken: tok, ExpiresAt: exp, Profile: profile}, nil
 }
 
 func (s *AuthService) Authenticate(ctx context.Context, token string) (domain.Principal, error) {
-	id, err := s.tokens.Verify(token)
+	profileID, err := s.tokens.Verify(token)
 	if err != nil {
 		return domain.Principal{}, domain.Unauthorized("invalid or expired token")
 	}
-	user, err := s.users.GetUser(ctx, id)
+	profile, err := s.profiles.GetByID(ctx, profileID)
 	if err != nil {
 		if domain.IsKind(err, domain.KindNotFound) {
-			return domain.Principal{}, domain.Unauthorized("invalid or expired token")
+			return domain.Principal{}, domain.Unauthorized("account not found")
 		}
 		return domain.Principal{}, err
 	}
-	if !user.IsActive {
-		return domain.Principal{}, domain.Forbidden("account is deactivated")
-	}
-	p := domain.Principal{UserID: user.ID, Role: user.Role}
-	if user.UnitID != nil {
-		p.UnitID = *user.UnitID
-	}
-	return p, nil
+	return domain.Principal{
+		ProfileID: profile.ID,
+		Role:      profile.Role,
+		UnitID:    profile.UnitID,
+	}, nil
 }
 
-func (s *AuthService) Me(ctx context.Context, userID string) (*domain.User, error) {
-	return s.users.GetUser(ctx, userID)
-}
-
-type UpdateMeInput struct {
-	FullName    *string `json:"full_name"`
-	PhoneNumber *string `json:"phone_number"`
-}
-
-func (s *AuthService) UpdateMe(ctx context.Context, userID string, in UpdateMeInput) (*domain.User, error) {
-	user, err := s.users.GetUser(ctx, userID)
+func (s *AuthService) Me(ctx context.Context, p domain.Principal) (MeResult, error) {
+	profile, err := s.profiles.GetByID(ctx, p.ProfileID)
 	if err != nil {
-		return nil, err
+		return MeResult{}, err
 	}
-	if in.FullName != nil {
-		user.FullName = strings.TrimSpace(*in.FullName)
+	res := MeResult{Profile: profile}
+	if profile.UnitID != nil {
+		u, err := s.units.GetByID(ctx, *profile.UnitID)
+		if err == nil {
+			res.Unit = &u
+		}
+		cards, err := s.cards.ListByUnit(ctx, *profile.UnitID)
+		if err == nil {
+			if p.Role != domain.RoleAdmin {
+				for i := range cards {
+					cards[i].RFIDUID = domain.MaskRFID(cards[i].RFIDUID)
+				}
+			}
+			res.AccessCards = cards
+		}
 	}
-	if in.PhoneNumber != nil {
-		user.PhoneNumber = strings.TrimSpace(*in.PhoneNumber)
-	}
-	if err := validateProfileText(user.FullName, user.PhoneNumber); err != nil {
-		return nil, err
-	}
-	if err := s.users.UpdateProfile(ctx, &user.Profile); err != nil {
-		return nil, err
-	}
-	return user, nil
+	return res, nil
 }
 
-func (s *AuthService) ChangePassword(ctx context.Context, userID, current, next string) error {
-	user, err := s.users.GetUser(ctx, userID)
+func (s *AuthService) UpdateMe(ctx context.Context, p domain.Principal, fullName, phoneNumber *string) (domain.Profile, error) {
+	profile, err := s.profiles.GetByID(ctx, p.ProfileID)
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	if fullName != nil {
+		v, err := requireText("full_name", *fullName, 120)
+		if err != nil {
+			return domain.Profile{}, err
+		}
+		profile.FullName = v
+	}
+	if phoneNumber != nil {
+		v, err := requireText("phone_number", *phoneNumber, 30)
+		if err != nil {
+			return domain.Profile{}, err
+		}
+		profile.PhoneNumber = v
+	}
+	return s.profiles.Update(ctx, profile)
+}
+
+func (s *AuthService) ChangePassword(ctx context.Context, p domain.Principal, currentPassword, newPassword string) error {
+	if len(newPassword) < 8 {
+		return domain.Invalid("new_password must be at least 8 characters")
+	}
+	cred, err := s.auth.GetByProfileID(ctx, p.ProfileID)
 	if err != nil {
 		return err
 	}
-	acc, err := s.users.GetAccountByEmail(ctx, user.Email)
-	if err != nil {
-		return err
-	}
-	if !s.hasher.Compare(acc.PasswordHash, current) {
+	if !s.hasher.Compare(cred.PasswordHash, currentPassword) {
 		return domain.Unauthorized("current password is incorrect")
 	}
-	if err := validatePassword(next); err != nil {
-		return err
-	}
-	hash, err := s.hasher.Hash(next)
+	hash, err := s.hasher.Hash(newPassword)
 	if err != nil {
 		return err
 	}
-	return s.users.UpdatePasswordHash(ctx, userID, hash)
+	return s.auth.UpdatePassword(ctx, p.ProfileID, hash, s.clock.Now())
 }
 
-func (s *AuthService) BootstrapAdmin(ctx context.Context, email, password string) (created bool, err error) {
-	n, err := s.users.CountByRole(ctx, domain.RoleAdmin)
-	if err != nil || n > 0 {
-		return false, err
+func (s *AuthService) BootstrapAdmin(ctx context.Context, identifier, password string) (bool, error) {
+	identifier = strings.TrimSpace(identifier)
+	if identifier == "" || password == "" {
+		return false, nil
 	}
-	if password == "" {
-		return false, domain.Invalid("BOOTSTRAP_ADMIN_PASSWORD is required when no admin exists")
+	_, _, err := s.auth.GetByIdentifier(ctx, identifier)
+	if err == nil {
+		return false, nil
 	}
-	if err := validatePassword(password); err != nil {
-		return false, err
-	}
-	norm, err := normalizeEmail(email)
-	if err != nil {
+	if !domain.IsKind(err, domain.KindNotFound) && !errors.Is(err, context.Canceled) {
 		return false, err
 	}
 	hash, err := s.hasher.Hash(password)
 	if err != nil {
 		return false, err
 	}
-	acc := &domain.Account{Email: norm, PasswordHash: hash, IsActive: true}
-	prof := &domain.Profile{FullName: "Administrator", PhoneNumber: "-", Role: domain.RoleAdmin}
-	if err := s.users.CreateWithProfile(ctx, acc, prof); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-func validateProfileText(fullName, phone string) error {
-	if fullName == "" || len(fullName) > 150 {
-		return domain.Invalid("full_name is required and must be at most 150 characters")
-	}
-	if phone == "" || len(phone) > 20 {
-		return domain.Invalid("phone_number is required and must be at most 20 characters")
-	}
-	return nil
+	var created bool
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.profiles.NextID(ctx, "STF")
+		if err != nil {
+			return err
+		}
+		pr := domain.Profile{
+			ID:          id,
+			FullName:    "Admin Pengelola",
+			PhoneNumber: "0000000000",
+			Role:        domain.RoleAdmin,
+		}
+		if _, err := s.profiles.Create(ctx, pr); err != nil {
+			return err
+		}
+		if err := s.auth.Upsert(ctx, domain.AuthCredential{
+			ProfileID:    id,
+			Identifier:   identifier,
+			PasswordHash: hash,
+			UpdatedAt:    s.clock.Now(),
+		}); err != nil {
+			return err
+		}
+		created = true
+		return nil
+	})
+	return created, err
 }

@@ -1,25 +1,15 @@
 package usecase
 
 import (
-	"context"
 	"crypto/rand"
-	"fmt"
 	"math/big"
 	"net/url"
 	"strings"
-	"time"
 
 	"residence-operations/api/internal/domain"
 )
 
-const (
-	invoiceDueDays = 14
-	cardFeeLost    = 50000
-	cardFeeDamaged = 50000
-	cardFeeNew     = 75000
-	minTokenAmount = 20000
-	maxTokenAmount = 5000000
-)
+const invoiceDueDays = 14
 
 func today(c domain.Clock) domain.Date { return domain.DateOf(c.Now()) }
 
@@ -31,19 +21,6 @@ func randomDigits(n int) (string, error) {
 			return "", err
 		}
 		sb.WriteByte(byte('0' + d.Int64()))
-	}
-	return sb.String(), nil
-}
-
-func randomCode(n int) (string, error) {
-	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	var sb strings.Builder
-	for i := 0; i < n; i++ {
-		d, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-		if err != nil {
-			return "", err
-		}
-		sb.WriteByte(alphabet[d.Int64()])
 	}
 	return sb.String(), nil
 }
@@ -96,48 +73,29 @@ func optionalURL(name string, raw *string) (*string, error) {
 	return &v, nil
 }
 
-func residentUnit(p domain.Principal) (string, error) {
-	if p.UnitID == "" {
-		return "", domain.Forbidden("your account is not assigned to a unit")
+func residentUnit(p domain.Principal) (int, error) {
+	if p.UnitID == nil {
+		return 0, domain.Forbidden("your account is not assigned to a unit")
 	}
-	return p.UnitID, nil
+	return *p.UnitID, nil
 }
 
-func ensureUnitAccess(p domain.Principal, unitID string) error {
-	if p.Role == domain.RoleResident && p.UnitID != unitID {
-		return domain.NotFound("record")
+func ensureUnitAccess(p domain.Principal, unitID int) error {
+	if p.Role == domain.RoleResident {
+		if p.UnitID == nil || *p.UnitID != unitID {
+			return domain.NotFound("record")
+		}
 	}
 	return nil
 }
 
-func scopeUnit(p domain.Principal, requested string) (string, error) {
+func scopeUnitFilter(p domain.Principal, requested *int) (*int, error) {
 	if p.Role != domain.RoleResident {
 		return requested, nil
 	}
-	return residentUnit(p)
-}
-
-func issueInvoice(ctx context.Context, repo domain.InvoiceRepository, now time.Time, unitID string, t domain.InvoiceType, amount domain.Decimal, dueInDays int) (*domain.Invoice, error) {
-	seq, err := repo.NextSequence(ctx)
+	uid, err := residentUnit(p)
 	if err != nil {
 		return nil, err
 	}
-	inv := &domain.Invoice{
-		InvoiceNumber: fmt.Sprintf("INV-%s-%06d", now.Format("200601"), seq),
-		UnitID:        unitID,
-		Type:          t,
-		TotalAmount:   amount,
-		PaymentStatus: domain.PaymentUnpaid,
-		DueDate:       domain.DateOf(now.AddDate(0, 0, dueInDays)),
-	}
-	if err := repo.Create(ctx, inv); err != nil {
-		return nil, err
-	}
-	return inv, nil
+	return &uid, nil
 }
-
-func countOf[T any](page domain.Page[T], err error) (int, error) {
-	return page.Total, err
-}
-
-var onePage = domain.PageRequest{Limit: 1}

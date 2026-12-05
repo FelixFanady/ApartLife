@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"fmt"
+	"time"
 
 	"residence-operations/api/internal/domain"
 )
@@ -12,6 +13,10 @@ func textOf(src any) (string, error) {
 		return v, nil
 	case []byte:
 		return string(v), nil
+	case float64:
+		return fmt.Sprintf("%.2f", v), nil
+	case int64:
+		return fmt.Sprintf("%d.00", v), nil
 	}
 	return "", fmt.Errorf("unsupported source type %T", src)
 }
@@ -31,27 +36,19 @@ func (s decimalScan) Scan(src any) error {
 	return nil
 }
 
-type nullDecimalScan struct{ dst **domain.Decimal }
-
-func (s nullDecimalScan) Scan(src any) error {
-	if src == nil {
-		*s.dst = nil
-		return nil
-	}
-	var v domain.Decimal
-	if err := (decimalScan{&v}).Scan(src); err != nil {
-		return err
-	}
-	*s.dst = &v
-	return nil
-}
-
 type dateScan struct{ dst *domain.Date }
 
 func (s dateScan) Scan(src any) error {
+	if tm, ok := src.(time.Time); ok {
+		*s.dst = domain.DateOf(tm)
+		return nil
+	}
 	t, err := textOf(src)
 	if err != nil {
 		return err
+	}
+	if len(t) > 10 {
+		t = t[:10]
 	}
 	v, err := domain.ParseDate(t)
 	if err != nil {
@@ -61,9 +58,21 @@ func (s dateScan) Scan(src any) error {
 	return nil
 }
 
-func decArg(p *domain.Decimal) any {
-	if p == nil {
+type timeOfDayScan struct{ dst *domain.TimeOfDay }
+
+func (s timeOfDayScan) Scan(src any) error {
+	if tm, ok := src.(time.Time); ok {
+		*s.dst = domain.TimeOfDay(tm.Format("15:04:05"))
 		return nil
 	}
-	return p.String()
+	t, err := textOf(src)
+	if err != nil {
+		return err
+	}
+	v, err := domain.ParseTimeOfDay(t)
+	if err != nil {
+		return err
+	}
+	*s.dst = v
+	return nil
 }

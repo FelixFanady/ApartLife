@@ -1,90 +1,113 @@
 package httpapi
 
 import (
-	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"residence-operations/api/internal/domain"
 )
 
-type rc struct {
-	Ctx context.Context
-	P   domain.Principal
-	R   *http.Request
+type pageMeta struct {
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
+	Total  int `json:"total"`
 }
 
-func (c *rc) ID() string { return c.R.PathValue("id") }
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+}
 
-func (c *rc) Q(key string) string { return c.R.URL.Query().Get(key) }
+func writePage[T any](w http.ResponseWriter, page domain.Page[T]) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"data": page.Items,
+		"meta": pageMeta{Limit: page.Limit, Offset: page.Offset, Total: page.Total},
+	})
+}
 
-func (c *rc) Page() domain.PageRequest { return pageOf(c.R) }
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]string{
+			"code":    code,
+			"message": message,
+		},
+	})
+}
 
-func (c *rc) Date(key string) (*domain.Date, error) {
-	raw := c.Q(key)
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var de *domain.Error
+	if errors.As(err, &de) {
+		switch de.Kind {
+		case domain.KindInvalid:
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", de.Message)
+		case domain.KindNotFound:
+			writeError(w, http.StatusNotFound, "NOT_FOUND", de.Message)
+		case domain.KindConflict:
+			writeError(w, http.StatusConflict, "CONFLICT", de.Message)
+		case domain.KindUnauthorized:
+			writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", de.Message)
+		case domain.KindForbidden:
+			writeError(w, http.StatusForbidden, "FORBIDDEN", de.Message)
+		case domain.KindInvalidState:
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_STATE", de.Message)
+		default:
+			writeError(w, http.StatusBadRequest, "BAD_REQUEST", de.Message)
+		}
+		return
+	}
+	s.log.Error("internal error", "method", r.Method, "path", r.URL.Path, "error", err)
+	writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
+}
+
+func decodeJSON(r *http.Request, dst any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return domain.Invalid("invalid JSON payload: %s", err.Error())
+	}
+	return nil
+}
+
+func pageQuery(r *http.Request) domain.PageRequest {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	return domain.PageRequest{Limit: limit, Offset: offset}.Normalize()
+}
+
+func queryIntPtr(r *http.Request, key string) (*int, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get(key))
 	if raw == "" {
 		return nil, nil
 	}
-	d, err := domain.ParseDate(raw)
+	v, err := strconv.Atoi(raw)
 	if err != nil {
-		return nil, domain.Invalid("%s: %v", key, err)
+		return nil, domain.Invalid("%s must be an integer", key)
 	}
-	return &d, nil
+	return &v, nil
 }
 
-func (c *rc) Bool(key string) (*bool, error) {
-	switch c.Q(key) {
-	case "":
-		return nil, nil
-	case "true":
-		v := true
-		return &v, nil
-	case "false":
-		v := false
-		return &v, nil
-	}
-	return nil, domain.Invalid("%s must be true or false", key)
-}
-
-func get(status int, fn func(c *rc) (any, error)) handlerFunc {
-	return func(w http.ResponseWriter, r *http.Request, p domain.Principal) error {
-		v, err := fn(&rc{Ctx: r.Context(), P: p, R: r})
-		if err != nil {
-			return err
-		}
-		writeJSON(w, status, v)
+func queryStrPtr(r *http.Request, key string) *string {
+	raw := strings.TrimSpace(r.URL.Query().Get(key))
+	if raw == "" {
 		return nil
 	}
+	return &raw
 }
 
-func send[In any](status int, fn func(c *rc, in In) (any, error)) handlerFunc {
-	return func(w http.ResponseWriter, r *http.Request, p domain.Principal) error {
-		var in In
-		if err := decode(r, &in); err != nil {
-			return err
-		}
-		v, err := fn(&rc{Ctx: r.Context(), P: p, R: r}, in)
-		if err != nil {
-			return err
-		}
-		writeJSON(w, status, v)
-		return nil
+func pathInt(r *http.Request, key string) (int, error) {
+	v, err := strconv.Atoi(r.PathValue(key))
+	if err != nil {
+		return 0, domain.Invalid("invalid %s", key)
 	}
-}
-
-var prefixRoles = map[string]domain.Role{
-	"admin":      domain.RoleAdmin,
-	"resident":   domain.RoleResident,
-	"security":   domain.RoleSecurity,
-	"laundry":    domain.RoleLaundryStaff,
-	"technician": domain.RoleTechnician,
-}
-
-func (s *Server) on(method, suffix string, h handlerFunc, prefixes ...string) {
-	for _, prefix := range prefixes {
-		s.route(method+" /api/v1/"+prefix+suffix, h, prefixRoles[prefix])
-	}
-}
-
-func (s *Server) anyRole(method, path string, h handlerFunc) {
-	s.route(method+" /api/v1"+path, h)
+	return v, nil
 }
