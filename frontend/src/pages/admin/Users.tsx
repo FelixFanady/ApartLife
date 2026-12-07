@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge } from '@/components/ui'
 import {
@@ -23,13 +23,46 @@ import {
 } from '@/components/AdminKit'
 import { roleLabel, type Role } from '@/auth/AuthContext'
 import { aUnits, aUsers, type AUser } from '@/data/admin'
+import { useApiProfiles } from '@/lib/hooks'
+import { createProfileApi, updateProfileApi, type ApiProfile } from '@/lib/api'
 
 type Filter = 'all' | Role
 const roles: Role[] = ['resident', 'admin', 'technician']
 const initials = (n: string) => n.split(' ').map((w) => w[0]).slice(0, 2).join('')
 
 export default function AdminUsers() {
-  const [list, setList] = useState<AUser[]>(aUsers)
+  const { data: apiProfiles, reload } = useApiProfiles()
+
+  const apiList: AUser[] | null = apiProfiles && apiProfiles.length > 0
+    ? apiProfiles.map((p: ApiProfile): AUser => ({
+        id: p.id,
+        full_name: p.full_name,
+        email: p.email,
+        phone_number: p.phone_number ?? '',
+        role: p.role as Role,
+        unit: null,
+        resident_type: p.resident_type as 'owner' | 'tenant' | null,
+        active: p.is_active,
+      }))
+    : null
+
+  const [localList, setLocalList] = useState<AUser[]>(aUsers)
+  const list = apiList ?? localList
+
+  useEffect(() => {
+    if (apiProfiles && apiProfiles.length > 0) {
+      setLocalList(apiProfiles.map((p: ApiProfile): AUser => ({
+        id: p.id,
+        full_name: p.full_name,
+        email: p.email,
+        phone_number: p.phone_number ?? '',
+        role: p.role as Role,
+        unit: null,
+        resident_type: p.resident_type as 'owner' | 'tenant' | null,
+        active: p.is_active,
+      })))
+    }
+  }, [apiProfiles])
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [selId, setSelId] = useState<string | null>(null)
@@ -47,9 +80,20 @@ export default function AdminUsers() {
   const sel = list.find((u) => u.id === selId) ?? null
   const count = (r: Filter) => (r === 'all' ? list.length : list.filter((u) => u.role === r).length)
 
-  const save = (u: AUser) => {
-    setList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
-    setToast(creating ? `Akun ${u.full_name} dibuat. Undangan login dikirim ke ${u.email}.` : `Akun ${u.full_name} diperbarui.`)
+  const save = async (u: AUser) => {
+    try {
+      const isNew = !list.some((x) => x.id === u.id)
+      if (isNew) {
+        await createProfileApi({ full_name: u.full_name, email: u.email, password: 'ChangeMe123!', role: u.role, phone_number: u.phone_number })
+      } else {
+        await updateProfileApi(u.id, { full_name: u.full_name, role: u.role, phone_number: u.phone_number, is_active: u.active })
+      }
+      reload()
+      setToast(creating ? `Akun ${u.full_name} dibuat.` : `Akun ${u.full_name} diperbarui.`)
+    } catch {
+      setLocalList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
+      setToast(creating ? `Akun ${u.full_name} dibuat. Undangan login dikirim ke ${u.email}.` : `Akun ${u.full_name} diperbarui.`)
+    }
     setCreating(false)
     setSelId(u.id)
   }
@@ -118,7 +162,7 @@ export default function AdminUsers() {
         </div>
 
         <SidePanel open={!!sel || creating} onClose={close} title={creating ? 'Tambah pengguna' : sel?.full_name ?? ''} sub={creating ? 'Akun login dibuat lewat Supabase Auth' : sel?.email}>
-          <UserForm key={creating ? 'new' : selId ?? ''} user={creating ? null : sel} onSave={save} />
+          <UserForm key={creating ? 'new' : selId ?? ''} user={creating ? null : sel} onSave={(u) => void save(u)} />
         </SidePanel>
       </AdminLayout>
     </div>

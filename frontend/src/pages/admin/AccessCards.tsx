@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge } from '@/components/ui'
 import {
@@ -20,11 +20,40 @@ import {
   match,
 } from '@/components/AdminKit'
 import { aCards, aUnits, towers, type ACard } from '@/data/admin'
+import { useApiAccessCards } from '@/lib/hooks'
+import { createAccessCardApi, updateAccessCardApi, deleteAccessCardApi, type ApiAccessCard } from '@/lib/api'
 
 const mask = (uid: string) => (uid.length >= 8 ? `${uid.slice(0, 4)} •••• ${uid.slice(-2)}` : uid)
 
 export default function AdminAccessCards() {
-  const [cards, setCards] = useState<ACard[]>(aCards)
+  const { data: apiCards, reload } = useApiAccessCards()
+
+  const apiList: ACard[] | null = apiCards && apiCards.length > 0
+    ? apiCards.map((c: ApiAccessCard): ACard => ({
+        id: c.id,
+        unit: String(c.unit_id),
+        tower_block: aUnits.find((u) => u.unit_number === String(c.unit_id))?.tower_block ?? 'B1',
+        rfid_uid: c.rfid_uid,
+        holder_name: c.holder_name,
+        authorized_floor: c.authorized_floor,
+      }))
+    : null
+
+  const [localCards, setLocalCards] = useState<ACard[]>(aCards)
+  const cards = apiList ?? localCards
+
+  useEffect(() => {
+    if (apiCards && apiCards.length > 0) {
+      setLocalCards(apiCards.map((c: ApiAccessCard): ACard => ({
+        id: c.id,
+        unit: String(c.unit_id),
+        tower_block: 'B1',
+        rfid_uid: c.rfid_uid,
+        holder_name: c.holder_name,
+        authorized_floor: c.authorized_floor,
+      })))
+    }
+  }, [apiCards])
   const [q, setQ] = useState('')
   const [tower, setTower] = useState('all')
   const [selId, setSelId] = useState<string | null>(null)
@@ -46,16 +75,32 @@ export default function AdminAccessCards() {
   const selCard = cards.find((c) => c.id === selId) ?? null
   const uniqueUnits = new Set(cards.map((c) => c.unit)).size
 
-  const saveCard = (c: ACard, msg: string) => {
-    setCards((l) => (l.some((x) => x.id === c.id) ? l.map((x) => (x.id === c.id ? c : x)) : [c, ...l]))
+  const saveCard = async (c: ACard, msg: string) => {
+    try {
+      const isNew = !cards.some((x) => x.id === c.id)
+      const unitNum = Number(c.unit) || aUnits.find((u) => u.unit_number === c.unit)?.id ? Number(c.unit) : 1
+      if (isNew) {
+        await createAccessCardApi({ unit_id: unitNum, rfid_uid: c.rfid_uid, holder_name: c.holder_name, authorized_floor: c.authorized_floor })
+      } else {
+        await updateAccessCardApi(c.id, { rfid_uid: c.rfid_uid, holder_name: c.holder_name, authorized_floor: c.authorized_floor })
+      }
+      reload()
+    } catch {
+      setLocalCards((l) => (l.some((x) => x.id === c.id) ? l.map((x) => (x.id === c.id ? c : x)) : [c, ...l]))
+    }
     setToast(msg)
     setCreating(false)
     setSelId(c.id)
   }
 
-  const removeCard = (id: string) => {
+  const removeCard = async (id: string) => {
     const target = cards.find((x) => x.id === id)
-    setCards((l) => l.filter((x) => x.id !== id))
+    try {
+      await deleteAccessCardApi(id)
+      reload()
+    } catch {
+      setLocalCards((l) => l.filter((x) => x.id !== id))
+    }
     setSelId(null)
     if (target) setToast(`Kartu RFID ${target.rfid_uid} (${target.holder_name}) dihapus.`)
   }
@@ -134,8 +179,8 @@ export default function AdminAccessCards() {
               key={creating ? 'new' : selId ?? ''}
               card={creating ? null : selCard}
               takenUids={cards.map((c) => c.rfid_uid)}
-              onSave={saveCard}
-              onDelete={removeCard}
+              onSave={(c, msg) => void saveCard(c, msg)}
+              onDelete={(id) => void removeCard(id)}
             />
           )}
         </SidePanel>

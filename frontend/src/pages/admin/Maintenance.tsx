@@ -1,16 +1,55 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge } from '@/components/ui'
 import { Actions, AdminLayout, Cell, DataTable, KV, Kpis, PageHead, SearchBox, Section, Segmented, SelectField, SidePanel, Tabs, TextArea, Toast, Toolbar, fmtDate, match } from '@/components/AdminKit'
 import { ticketStatus } from '@/data/mock'
 import { priorityInfo, ticketCategory } from '@/data/resident'
 import { aTickets, technicians, type ATicket } from '@/data/admin'
+import { useApiTicketsAll, useApiProfiles, apiAssignTicket, apiUpdateTicketStatus } from '@/lib/hooks'
 
 type Filter = 'all' | 'unassigned' | ATicket['status']
 const prioRank = { urgent: 0, high: 1, medium: 2, low: 3 }
 
 export default function AdminMaintenance() {
-  const [list, setList] = useState<ATicket[]>(aTickets)
+  const { data: apiTickets, reload } = useApiTicketsAll()
+  const { data: apiProfiles } = useApiProfiles({ role: 'technician' })
+
+  // Ambil nama teknisi dari profiles API jika ada
+  const techList = apiProfiles && apiProfiles.length > 0
+    ? apiProfiles.map((p) => p.full_name)
+    : technicians
+
+  const apiList: ATicket[] | null = apiTickets && apiTickets.length > 0
+    ? apiTickets.map((t) => ({
+        id: t.id,
+        title: t.title,
+        category: t.category,
+        priority: t.priority as ATicket['priority'],
+        status: t.status as ATicket['status'],
+        location: t.location ?? '-',
+        reporter: '-',
+        technician: t.technician_name ?? null,
+        created_at: t.created_at.slice(0, 10),
+        resolved_at: t.resolved_at?.slice(0, 10),
+        description: t.description,
+        resolution_notes: t.resolution_notes ?? undefined,
+      }))
+    : null
+
+  const [localList, setLocalList] = useState<ATicket[]>(aTickets)
+  const list = apiList ?? localList
+
+  useEffect(() => {
+    if (apiTickets && apiTickets.length > 0) {
+      setLocalList(apiTickets.map((t) => ({
+        id: t.id, title: t.title, category: t.category,
+        priority: t.priority as ATicket['priority'], status: t.status as ATicket['status'],
+        location: t.location ?? '-', reporter: '-', technician: t.technician_name ?? null,
+        created_at: t.created_at.slice(0, 10), resolved_at: t.resolved_at?.slice(0, 10),
+        description: t.description, resolution_notes: t.resolution_notes ?? undefined,
+      })))
+    }
+  }, [apiTickets])
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [selId, setSelId] = useState<string | null>(null)
@@ -29,8 +68,20 @@ export default function AdminMaintenance() {
   const count = (f: Filter) => list.filter((t) => inF(t, f)).length
   const load = (name: string) => list.filter((t) => t.technician === name && ['assigned', 'in_progress'].includes(t.status)).length
 
-  const update = (t: ATicket, msg: string) => {
-    setList((l) => l.map((x) => (x.id === t.id ? t : x)))
+  const update = async (t: ATicket, msg: string) => {
+    try {
+      const orig = list.find((x) => x.id === t.id)
+      if (orig && orig.technician !== t.technician && t.technician) {
+        const techProfile = apiProfiles?.find((p) => p.full_name === t.technician)
+        if (techProfile) await apiAssignTicket(t.id, techProfile.id)
+      }
+      if (orig && orig.status !== t.status) {
+        await apiUpdateTicketStatus(t.id, t.status, t.resolution_notes)
+      }
+      reload()
+    } catch {
+      setLocalList((l) => l.map((x) => (x.id === t.id ? t : x)))
+    }
     setToast(msg)
   }
 
@@ -91,15 +142,15 @@ export default function AdminMaintenance() {
         </div>
 
         <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.location} · dilaporkan ${sel.reporter}` : undefined}>
-          {sel && <TicketDetail key={sel.id} t={sel} load={load} onUpdate={update} />}
+          {sel && <TicketDetail key={sel.id} t={sel} load={load} techList={techList} onUpdate={(t, msg) => void update(t, msg)} />}
         </SidePanel>
       </AdminLayout>
     </div>
   )
 }
 
-function TicketDetail({ t, load, onUpdate }: { t: ATicket; load: (n: string) => number; onUpdate: (t: ATicket, msg: string) => void }) {
-  const [tech, setTech] = useState(t.technician ?? [...technicians].sort((a, b) => load(a) - load(b))[0])
+function TicketDetail({ t, load, techList, onUpdate }: { t: ATicket; load: (n: string) => number; techList: string[]; onUpdate: (t: ATicket, msg: string) => void }) {
+  const [tech, setTech] = useState(t.technician ?? [...techList].sort((a, b) => load(a) - load(b))[0])
   const [prio, setPrio] = useState<ATicket['priority']>(t.priority)
   const [notes, setNotes] = useState('')
 
@@ -123,7 +174,7 @@ function TicketDetail({ t, load, onUpdate }: { t: ATicket; load: (n: string) => 
 
       {['open', 'assigned'].includes(t.status) && (
         <Section title={t.status === 'open' ? 'Tugaskan teknisi' : 'Ganti teknisi'}>
-          <SelectField label="Teknisi" value={tech} onChange={setTech} options={technicians.map((n) => ({ value: n, label: `${n} · ${load(n)} tugas aktif` }))} />
+          <SelectField label="Teknisi" value={tech} onChange={setTech} options={techList.map((n) => ({ value: n, label: `${n} · ${load(n)} tugas aktif` }))} />
           <Segmented label="Prioritas" value={prio} onChange={setPrio} options={(Object.keys(priorityInfo) as ATicket['priority'][]).map((p) => ({ value: p, label: priorityInfo[p].label }))} />
           <Actions>
             <button className="btn btn-primary" onClick={() => onUpdate({ ...t, technician: tech, priority: prio, status: 'assigned' }, `${t.title} ditugaskan ke ${tech}.`)}>

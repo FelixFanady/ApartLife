@@ -1,13 +1,43 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge } from '@/components/ui'
 import { Actions, AdminLayout, Cell, DataTable, KV, Kpis, PageHead, SearchBox, Section, SidePanel, Tabs, TextField, Toast, ToggleRow, Toolbar, fmtDate, fmtLong, match } from '@/components/AdminKit'
 import { TODAY } from '@/data/mock'
 import { aBookings, aFacilities, bookingStatus, type ABooking, type AFacility } from '@/data/admin'
+import { useApiFacilities, useApiBookingsAdmin } from '@/lib/hooks'
+import { createFacilityApi, updateFacilityApi, cancelBookingApi } from '@/lib/api'
 
 export default function AdminFacilities() {
-  const [facs, setFacs] = useState<AFacility[]>(aFacilities)
-  const [bookings, setBookings] = useState<ABooking[]>(aBookings)
+  const { data: apiFacs, reload: reloadFacs } = useApiFacilities()
+  const { data: apiBookings, reload: reloadBookings } = useApiBookingsAdmin()
+
+  const apiFacList: AFacility[] | null = apiFacs && apiFacs.length > 0 ? apiFacs : null
+  const apiBookList: ABooking[] | null = apiBookings && apiBookings.length > 0
+    ? apiBookings.map((b) => ({
+        id: b.id, facility_id: b.facility_id,
+        resident: '-', unit: '-',
+        date: b.booking_date, start: b.start_time, end: b.end_time,
+        status: b.status as ABooking['status'], created_at: b.created_at.slice(0, 10),
+      }))
+    : null
+
+  const [localFacs, setLocalFacs] = useState<AFacility[]>(aFacilities)
+  const [localBookings, setLocalBookings] = useState<ABooking[]>(aBookings)
+  const facs = apiFacList ?? localFacs
+  const bookings = apiBookList ?? localBookings
+
+  useEffect(() => {
+    if (apiFacs && apiFacs.length > 0) setLocalFacs(apiFacs)
+  }, [apiFacs])
+  useEffect(() => {
+    if (apiBookings && apiBookings.length > 0) {
+      setLocalBookings(apiBookings.map((b) => ({
+        id: b.id, facility_id: b.facility_id, resident: '-', unit: '-',
+        date: b.booking_date, start: b.start_time, end: b.end_time,
+        status: b.status as ABooking['status'], created_at: b.created_at.slice(0, 10),
+      })))
+    }
+  }, [apiBookings])
   const [q, setQ] = useState('')
   const [fFilter, setFFilter] = useState('all')
   const [bFilter, setBFilter] = useState<'upcoming' | 'all'>('upcoming')
@@ -31,8 +61,18 @@ export default function AdminFacilities() {
   const today = bookings.filter((b) => b.date === TODAY && b.status === 'confirmed').length
   const fname = (id: string) => facs.find((f) => f.id === id)?.name ?? '-'
 
-  const saveFac = (f: AFacility) => {
-    setFacs((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? f : x)) : [...l, f]))
+  const saveFac = async (f: AFacility) => {
+    try {
+      const isNew = !facs.some((x) => x.id === f.id)
+      if (isNew) {
+        await createFacilityApi({ name: f.name, max_capacity: f.max_capacity, open_time: f.open_time, close_time: f.close_time, slot_duration_minutes: f.slot_duration_minutes, is_active: f.is_active })
+      } else {
+        await updateFacilityApi(f.id, { name: f.name, max_capacity: f.max_capacity, open_time: f.open_time, close_time: f.close_time, slot_duration_minutes: f.slot_duration_minutes, is_active: f.is_active })
+      }
+      reloadFacs()
+    } catch {
+      setLocalFacs((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? f : x)) : [...l, f]))
+    }
     setToast(creating ? `${f.name} ditambahkan.` : `${f.name} diperbarui.`)
     setCreating(false)
     setSel({ kind: 'facility', id: f.id })
@@ -132,7 +172,7 @@ export default function AdminFacilities() {
           title={creating ? 'Tambah fasilitas' : selFac ? selFac.name : selBook ? fname(selBook.facility_id) : ''}
           sub={selFac ? `${selFac.open_time}–${selFac.close_time} · maks ${selFac.max_capacity} orang` : selBook ? `${fmtLong(selBook.date)} · ${selBook.start}–${selBook.end}` : undefined}
         >
-          {(creating || selFac) && <FacilityForm key={creating ? 'new' : selFac?.id} fac={creating ? null : selFac} onSave={saveFac} />}
+          {(creating || selFac) && <FacilityForm key={creating ? 'new' : selFac?.id} fac={creating ? null : selFac} onSave={(f) => void saveFac(f)} />}
           {selBook && (
             <>
               <KV
@@ -148,7 +188,9 @@ export default function AdminFacilities() {
                   <button
                     className="btn btn-danger"
                     onClick={() => {
-                      setBookings((l) => l.map((b) => (b.id === selBook.id ? { ...b, status: 'cancelled' } : b)))
+                      void (cancelBookingApi(selBook.id)
+                        .then(reloadBookings)
+                        .catch(() => setLocalBookings((l) => l.map((b) => (b.id === selBook.id ? { ...b, status: 'cancelled' } : b)))))
                       setToast(`Booking ${selBook.resident} dibatalkan. Penghuni diberi tahu.`)
                     }}
                   >

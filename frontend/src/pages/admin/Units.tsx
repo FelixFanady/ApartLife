@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge, rupiah } from '@/components/ui'
 import {
@@ -21,11 +21,43 @@ import {
   match,
 } from '@/components/AdminKit'
 import { aCards, aInvoices, aUnits, aUsers, towers, unitStatus, type AUnit } from '@/data/admin'
+import { useApiUnits } from '@/lib/hooks'
+import { createUnitApi, updateUnitApi, type ApiUnit } from '@/lib/api'
 
 type Filter = 'all' | AUnit['status']
 
 export default function AdminUnits() {
-  const [list, setList] = useState<AUnit[]>(aUnits)
+  const { data: apiUnits, reload } = useApiUnits()
+
+  // Konversi ApiUnit → AUnit (format mock), fallback ke mock jika backend mati
+  const apiList: AUnit[] | null = apiUnits && apiUnits.length > 0
+    ? apiUnits.map((u: ApiUnit): AUnit => ({
+        id: String(u.id),
+        unit_number: u.unit_number,
+        tower_block: u.tower_block,
+        floor: u.floor,
+        status: u.status as AUnit['status'],
+        resident: null,
+        resident_type: null,
+      }))
+    : null
+
+  const [localList, setLocalList] = useState<AUnit[]>(aUnits)
+  const list = apiList ?? localList
+
+  useEffect(() => {
+    if (apiUnits && apiUnits.length > 0) {
+      setLocalList(apiUnits.map((u: ApiUnit): AUnit => ({
+        id: String(u.id),
+        unit_number: u.unit_number,
+        tower_block: u.tower_block,
+        floor: u.floor,
+        status: u.status as AUnit['status'],
+        resident: null,
+        resident_type: null,
+      })))
+    }
+  }, [apiUnits])
   const [q, setQ] = useState('')
   const [tower, setTower] = useState('all')
   const [filter, setFilter] = useState<Filter>('all')
@@ -52,9 +84,21 @@ export default function AdminUnits() {
     setCreating(false)
     setSelId(selId === u.id ? null : u.id)
   }
-  const save = (u: AUnit) => {
-    setList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
-    setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
+  const save = async (u: AUnit) => {
+    try {
+      const isNew = !list.some((x) => x.id === u.id)
+      if (isNew) {
+        await createUnitApi({ unit_number: u.unit_number, tower_block: u.tower_block, floor: u.floor, status: u.status })
+      } else {
+        await updateUnitApi(Number(u.id), { unit_number: u.unit_number, tower_block: u.tower_block, floor: u.floor, status: u.status })
+      }
+      reload()
+      setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
+    } catch {
+      // fallback ke local state jika backend mati
+      setLocalList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
+      setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
+    }
     setCreating(false)
     setSelId(u.id)
   }
@@ -129,7 +173,7 @@ export default function AdminUnits() {
           title={creating ? 'Tambah unit' : `Unit ${sel?.unit_number ?? ''}`}
           sub={creating ? 'Isi data induk unit baru' : sel ? `Tower ${sel.tower_block} · lantai ${sel.floor}` : undefined}
         >
-          <UnitForm key={creating ? 'new' : selId ?? ''} unit={creating ? null : sel} taken={list.map((u) => u.unit_number)} onSave={save} />
+          <UnitForm key={creating ? 'new' : selId ?? ''} unit={creating ? null : sel} taken={list.map((u) => u.unit_number)} onSave={(u) => void save(u)} />
         </SidePanel>
       </AdminLayout>
     </div>

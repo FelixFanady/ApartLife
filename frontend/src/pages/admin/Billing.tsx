@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge, BarChart, rupiah } from '@/components/ui'
 import {
@@ -24,13 +24,50 @@ import {
 } from '@/components/AdminKit'
 import { TODAY, invoiceTypeLabel, paymentStatus } from '@/data/mock'
 import { aInvoices, aUnits, collectionByMonth, type AInvoice } from '@/data/admin'
+import { useApiInvoicesAdmin } from '@/lib/hooks'
+import { verifyInvoiceApi, cancelInvoiceApi } from '@/lib/api'
 
 type Filter = 'all' | 'unpaid' | 'overdue' | 'pending_verification' | 'paid'
 const isOverdue = (i: AInvoice) => i.payment_status === 'unpaid' && i.due_date < TODAY
 const invTypes: AInvoice['invoice_type'][] = ['ipl', 'water', 'electricity_token']
 
 export default function AdminBilling() {
-  const [list, setList] = useState<AInvoice[]>(aInvoices)
+  const { data: apiInvoices, reload } = useApiInvoicesAdmin()
+
+  const apiList: AInvoice[] | null = apiInvoices && apiInvoices.length > 0
+    ? apiInvoices.map((i) => ({
+        id: i.id,
+        invoice_number: i.invoice_number,
+        unit: String(i.unit_id),
+        resident: '-',
+        invoice_type: i.invoice_type as AInvoice['invoice_type'],
+        total_amount: parseFloat(i.total_amount),
+        due_date: i.due_date,
+        payment_status: i.payment_status as AInvoice['payment_status'],
+        paid_at: i.paid_at ?? undefined,
+        proof_name: i.payment_proof_url ?? undefined,
+      }))
+    : null
+
+  const [localList, setLocalList] = useState<AInvoice[]>(aInvoices)
+  const list = apiList ?? localList
+
+  useEffect(() => {
+    if (apiInvoices && apiInvoices.length > 0) {
+      setLocalList(apiInvoices.map((i) => ({
+        id: i.id,
+        invoice_number: i.invoice_number,
+        unit: String(i.unit_id),
+        resident: '-',
+        invoice_type: i.invoice_type as AInvoice['invoice_type'],
+        total_amount: parseFloat(i.total_amount),
+        due_date: i.due_date,
+        payment_status: i.payment_status as AInvoice['payment_status'],
+        paid_at: i.paid_at ?? undefined,
+        proof_name: i.payment_proof_url ?? undefined,
+      })))
+    }
+  }, [apiInvoices])
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [type, setType] = useState('all')
@@ -54,8 +91,19 @@ export default function AdminBilling() {
   const count = (f: Filter) => list.filter((i) => inFilter(i, f)).length
   const sum = (f: Filter) => list.filter((i) => inFilter(i, f)).reduce((s, i) => s + i.total_amount, 0)
 
-  const update = (inv: AInvoice, msg: string) => {
-    setList((l) => (l.some((x) => x.id === inv.id) ? l.map((x) => (x.id === inv.id ? inv : x)) : [inv, ...l]))
+  const update = async (inv: AInvoice, msg: string) => {
+    try {
+      if (inv.payment_status === 'paid' && list.find((x) => x.id === inv.id)?.payment_status === 'pending_verification') {
+        await verifyInvoiceApi(inv.id, 'approve')
+      } else if (inv.payment_status === 'unpaid' && list.find((x) => x.id === inv.id)?.payment_status === 'pending_verification') {
+        await verifyInvoiceApi(inv.id, 'reject')
+      } else if (inv.payment_status === 'cancelled') {
+        await cancelInvoiceApi(inv.id)
+      }
+      reload()
+    } catch {
+      setLocalList((l) => (l.some((x) => x.id === inv.id) ? l.map((x) => (x.id === inv.id ? inv : x)) : [inv, ...l]))
+    }
     setToast(msg)
     setCreating(false)
     setSelId(inv.id)
@@ -150,8 +198,8 @@ export default function AdminBilling() {
         </div>
 
         <SidePanel open={!!sel || creating} onClose={close} title={creating ? 'Buat invoice' : sel?.invoice_number ?? ''} sub={creating ? 'Invoice muncul di aplikasi penghuni' : sel ? `${invoiceTypeLabel[sel.invoice_type]} · ${sel.unit}` : undefined}>
-          {creating && <NewInvoice count={list.length} onSave={update} />}
-          {sel && <InvoiceDetail key={sel.id} inv={sel} onUpdate={update} />}
+          {creating && <NewInvoice count={list.length} onSave={(i, msg) => void update(i, msg)} />}
+          {sel && <InvoiceDetail key={sel.id} inv={sel} onUpdate={(i, msg) => void update(i, msg)} />}
         </SidePanel>
       </AdminLayout>
     </div>

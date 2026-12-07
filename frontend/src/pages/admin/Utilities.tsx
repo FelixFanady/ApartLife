@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { Badge, rupiah } from '@/components/ui'
 import {
@@ -22,17 +22,45 @@ import {
   match,
 } from '@/components/AdminKit'
 import { aReadings, aTariffs, aTokens, aUnits, tariffMeta, tokenStatus, type AReading, type ATariff, type AToken } from '@/data/admin'
+import { useApiTariffs, useApiUtilityRecordsAdmin, useApiTokenPurchasesAdmin } from '@/lib/hooks'
+import { updateTariffApi, createUtilityRecordApi } from '@/lib/api'
 
 type View = 'tariffs' | 'readings' | 'tokens'
 const num = (n: number, d = 0) => n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d })
 const unitOf = (t: AReading['utility_type']) => (t === 'water' ? 'm³' : 'kWh')
 
 export default function AdminUtilities() {
+  const { data: apiTariffs, reload: reloadTariffs } = useApiTariffs()
+  const { data: apiReadings, reload: reloadReadings } = useApiUtilityRecordsAdmin()
+  const { data: apiTokens } = useApiTokenPurchasesAdmin()
+
+  const [localTariffs, setLocalTariffs] = useState<ATariff[]>(aTariffs)
+  const [localReadings, setLocalReadings] = useState<AReading[]>(aReadings)
+  const [localTokens, setLocalTokens] = useState<AToken[]>(aTokens)
   const [view, setView] = useState<View>('readings')
-  const [tariffs, setTariffs] = useState<ATariff[]>(aTariffs)
-  const [readings, setReadings] = useState<AReading[]>(aReadings)
-  const [tokens, setTokens] = useState<AToken[]>(aTokens)
   const [q, setQ] = useState('')
+
+  const tariffs = (apiTariffs && apiTariffs.length > 0)
+    ? apiTariffs.map((t): ATariff => ({ id: t.id, utility_type: t.utility_type as ATariff['utility_type'], rate_per_unit: parseFloat(t.rate_per_unit), admin_fee: parseFloat(t.admin_fee) }))
+    : localTariffs
+
+  const readings = (apiReadings && apiReadings.length > 0)
+    ? apiReadings.map((r): AReading => ({ id: r.id, unit: String(r.unit_id), utility_type: r.utility_type as AReading['utility_type'], initial_meter: parseFloat(r.initial_meter), final_meter: parseFloat(r.final_meter), usage_total: parseFloat(r.usage_total), reading_date: r.reading_date, invoice_number: r.invoice_id ?? null }))
+    : localReadings
+
+  const tokens = (apiTokens && apiTokens.length > 0)
+    ? apiTokens.map((t): AToken => ({ id: t.id, unit: String(t.unit_id), resident: '-', invoice_number: t.invoice_number, nominal: parseFloat(t.nominal), token_code: t.token_code ?? null, status: t.status as AToken['status'] }))
+    : localTokens
+
+  useEffect(() => {
+    if (apiTariffs && apiTariffs.length > 0) setLocalTariffs(apiTariffs.map((t): ATariff => ({ id: t.id, utility_type: t.utility_type as ATariff['utility_type'], rate_per_unit: parseFloat(t.rate_per_unit), admin_fee: parseFloat(t.admin_fee) })))
+  }, [apiTariffs])
+  useEffect(() => {
+    if (apiReadings && apiReadings.length > 0) setLocalReadings(apiReadings.map((r): AReading => ({ id: r.id, unit: String(r.unit_id), utility_type: r.utility_type as AReading['utility_type'], initial_meter: parseFloat(r.initial_meter), final_meter: parseFloat(r.final_meter), usage_total: parseFloat(r.usage_total), reading_date: r.reading_date, invoice_number: r.invoice_id ?? null })))
+  }, [apiReadings])
+  useEffect(() => {
+    if (apiTokens && apiTokens.length > 0) setLocalTokens(apiTokens.map((t): AToken => ({ id: t.id, unit: String(t.unit_id), resident: '-', invoice_number: t.invoice_number, nominal: parseFloat(t.nominal), token_code: t.token_code ?? null, status: t.status as AToken['status'] })))
+  }, [apiTokens])
   const [type, setType] = useState<'all' | AReading['utility_type']>('all')
   const [selId, setSelId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -198,8 +226,13 @@ export default function AdminUtilities() {
             <TariffForm
               key={selTariff.id}
               tariff={selTariff}
-              onSave={(t) => {
-                setTariffs((l) => l.map((x) => (x.id === t.id ? t : x)))
+              onSave={async (t) => {
+                try {
+                  await updateTariffApi(t.id, { rate_per_unit: t.rate_per_unit, admin_fee: t.admin_fee })
+                  reloadTariffs()
+                } catch {
+                  setLocalTariffs((l) => l.map((x) => (x.id === t.id ? t : x)))
+                }
                 setToast(`Tarif ${tariffMeta[t.utility_type].label} diperbarui. Berlaku untuk tagihan berikutnya.`)
               }}
             />
@@ -207,8 +240,13 @@ export default function AdminUtilities() {
           {creating && (
             <ReadingForm
               readings={readings}
-              onSave={(r) => {
-                setReadings((l) => [r, ...l])
+              onSave={async (r) => {
+                try {
+                  await createUtilityRecordApi({ unit_id: Number(r.unit) || 1, utility_type: r.utility_type, initial_meter: r.initial_meter, final_meter: r.final_meter, reading_date: r.reading_date })
+                  reloadReadings()
+                } catch {
+                  setLocalReadings((l) => [r, ...l])
+                }
                 setCreating(false)
                 setSelId(r.id)
                 setToast(`Meter ${r.unit} dicatat: ${num(r.usage_total)} ${unitOf(r.utility_type)}.`)
@@ -251,7 +289,7 @@ export default function AdminUtilities() {
                         className="btn btn-primary"
                         onClick={() => {
                           const invNum = `INV/2026/11/${String(80 + readings.length).padStart(4, '0')}`
-                          setReadings((l) => l.map((x) => (x.id === selReading.id ? { ...x, invoice_number: invNum } : x)))
+                          setLocalReadings((l) => l.map((x) => (x.id === selReading.id ? { ...x, invoice_number: invNum } : x)))
                           setToast(`Invoice air ${invNum} untuk ${selReading.unit} dibuat.`)
                         }}
                       >
@@ -283,7 +321,7 @@ export default function AdminUtilities() {
                   <button
                     className="btn btn-primary"
                     onClick={() => {
-                      setTokens((l) => l.map((x) => (x.id === selToken.id ? { ...x, status: 'pending' } : x)))
+                      setLocalTokens((l) => l.map((x) => (x.id === selToken.id ? { ...x, status: 'pending' } : x)))
                       setToast('Transaksi token dikirim ulang ke PLN.')
                     }}
                   >
