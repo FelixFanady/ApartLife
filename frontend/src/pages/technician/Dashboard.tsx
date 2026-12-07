@@ -6,9 +6,35 @@ import { CatIcon, PrioBadge, TicketAction, scheduleText, stepIndex, tStepIcon, t
 import { TODAY } from '@/data/mock'
 import { priorityInfo, ticketCategory } from '@/data/resident'
 import { TSTEPS, byWork, isActive, startWork, useTickets, type TTicket } from '@/data/technician'
+import { useApiTicketsAll, apiUpdateTicketStatus } from '@/lib/hooks'
 
 export default function TechDashboard() {
-  const tickets = useTickets()
+  const { data: apiTickets } = useApiTicketsAll()
+  const mockTickets = useTickets()
+
+  // Jika backend hidup, buat TTicket minimal dari ApiTicket untuk counter dan list
+  // Field yang tidak ada di API (is_public, reporter_phone, history) diisi default
+  const tickets: TTicket[] = apiTickets && apiTickets.length > 0
+    ? apiTickets.map((t) => ({
+        id: t.id,
+        code: `MT-${t.id.slice(0, 8).toUpperCase()}`,
+        title: t.title,
+        description: t.description,
+        location: t.location ?? '',
+        category: t.category as TTicket['category'],
+        priority: (t.priority as TTicket['priority']) ?? 'medium',
+        status: (t.status as TTicket['status']) ?? 'assigned',
+        is_public: false,
+        reporter: '',
+        reporter_phone: '',
+        schedule_date: null,
+        schedule_time: null,
+        resolved_at: t.resolved_at ?? undefined,
+        resolution_notes: t.resolution_notes ?? undefined,
+        created_at: t.created_at,
+        history: [],
+      }))
+    : mockTickets
   const navigate = useNavigate()
   const [toast, setToast] = useState<string | null>(null)
 
@@ -29,6 +55,7 @@ export default function TechDashboard() {
   const open = (t: TTicket) => navigate(`/app/tiket?open=${t.id}`)
   const start = (t: TTicket) => {
     startWork(t)
+    apiUpdateTicketStatus(String(t.id), 'in_progress').catch(() => {})
     setToast(`${t.title} sekarang berstatus Dikerjakan. Pelapor mendapat notifikasi.`)
   }
 

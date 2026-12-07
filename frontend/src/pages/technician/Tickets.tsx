@@ -7,6 +7,7 @@ import { CatIcon, PrioBadge, TicketCard, scheduleText, stepIndex, tStepIcon, tSt
 import { ticketStatus } from '@/data/mock'
 import { ticketCategory } from '@/data/resident'
 import { NOW, TSTEPS, byWork, isActive, resolveTicket, startWork, updateTicket, useTickets, type TTicket } from '@/data/technician'
+import { useApiTickets, apiUpdateTicketStatus } from '@/lib/hooks'
 
 type Filter = 'active' | 'assigned' | 'in_progress' | 'done'
 
@@ -20,7 +21,27 @@ const filters: { value: Filter; label: string }[] = [
 const inFilter = (t: TTicket, f: Filter) => (f === 'active' ? isActive(t) : f === 'done' ? !isActive(t) : t.status === f)
 
 export default function TechTickets() {
-  const tickets = useTickets()
+  const mockTickets = useTickets()
+  const { data: apiTicketData } = useApiTickets()
+
+  // Konversi ApiTicket → TTicket
+  const apiMapped: TTicket[] | null = apiTicketData && apiTicketData.length > 0
+    ? apiTicketData.map((t) => ({
+        id: t.id, code: t.id.slice(0, 10).toUpperCase(),
+        title: t.title, description: t.description,
+        category: t.category, priority: t.priority as TTicket['priority'],
+        status: (t.status === 'open' ? 'assigned' : t.status) as TTicket['status'],
+        location: t.location ?? '-', is_public: false,
+        reporter: '-', reporter_phone: '-',
+        created_at: t.created_at.slice(0, 10),
+        schedule_date: null, schedule_time: null,
+        resolution_notes: t.resolution_notes ?? undefined,
+        resolved_at: t.resolved_at?.slice(0, 10),
+        history: [],
+      }))
+    : null
+
+  const tickets = apiMapped ?? mockTickets
   const [params, setParams] = useSearchParams()
   const initial = params.get('status') as Filter | null
   const [filter, setFilter] = useState<Filter>(initial && filters.some((f) => f.value === initial) ? initial : 'active')
@@ -40,8 +61,12 @@ export default function TechTickets() {
   }, [tickets, filter, q])
   const sel = tickets.find((t) => t.id === selId) ?? null
 
-  const start = (t: TTicket) => {
-    startWork(t)
+  const start = async (t: TTicket) => {
+    try {
+      await apiUpdateTicketStatus(t.id, 'in_progress')
+    } catch {
+      startWork(t)
+    }
     setToast(`${t.title} sekarang berstatus Dikerjakan. Pelapor mendapat notifikasi.`)
   }
 
@@ -61,14 +86,14 @@ export default function TechTickets() {
           ) : (
             <div className="lq-grid">
               {rows.map((t) => (
-                <TicketCard key={t.id} ticket={t} selected={t.id === selId} onOpen={(x) => setSelId(selId === x.id ? null : x.id)} onStart={start} />
+                <TicketCard key={t.id} ticket={t} selected={t.id === selId} onOpen={(x) => setSelId(selId === x.id ? null : x.id)} onStart={(t) => void start(t)} />
               ))}
             </div>
           )}
         </div>
 
         <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.code} · dilaporkan ${fmtDate(sel.created_at)}` : undefined}>
-          {sel && <TicketDetail key={sel.id} ticket={sel} onStart={start} onToast={setToast} />}
+          {sel && <TicketDetail key={sel.id} ticket={sel} onStart={(t) => void start(t)} onToast={setToast} />}
         </SidePanel>
       </AdminLayout>
     </div>
@@ -179,6 +204,7 @@ function TicketDetail({ ticket: t, onStart, onToast }: { ticket: TTicket; onStar
                   className="btn btn-primary"
                   disabled={!time}
                   onClick={() => {
+                    void apiUpdateTicketStatus(t.id, 'resolved', notes.trim()).catch(() => resolveTicket(t, notes.trim(), time, checked))
                     resolveTicket(t, notes.trim(), time, checked)
                     onToast(`${t.title} ditandai selesai pukul ${time}. Admin akan menutup tiketnya.`)
                   }}
