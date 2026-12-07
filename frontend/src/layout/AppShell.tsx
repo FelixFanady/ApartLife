@@ -117,7 +117,7 @@ export function AppShell() {
             <div style={{ fontWeight: 700 }}>
               {session.name} · {roleLabel[session.role]}
             </div>
-            <button className="btn btn-sm" style={{ background: 'rgba(255,255,255,.12)', color: '#fff' }} onClick={logout}>
+            <button className="btn btn-sm" style={{ background: 'rgba(255,255,255,.12)', color: '#fff' }} onClick={() => void logout()}>
               <Icon name="logout" size={16} /> Keluar
             </button>
           </div>
