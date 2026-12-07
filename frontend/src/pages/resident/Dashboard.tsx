@@ -4,7 +4,7 @@ import { Badge, BarChart, ListRow, SectionHead, StatTile, rupiah } from '@/compo
 import { Stepper } from '@/components/PageKit'
 import {
   electricityUsage,
-  facilities,
+  facilities as mockFacilities,
   invoiceTypeLabel,
   residentAccessCards,
   ticketStatus,
@@ -15,6 +15,8 @@ import {
   waterUsage,
 } from '@/data/mock'
 import { useResidentTickets } from '@/data/resident'
+import { useAuth } from '@/auth/AuthContext'
+import { useApiInvoices, useApiTokenPurchases, useApiBookings, useApiTickets } from '@/lib/hooks'
 
 const quick: { to: string; icon: IconName; label: string }[] = [
   { to: '/app/tagihan', icon: 'receipt', label: 'Tagihan' },
@@ -39,10 +41,35 @@ const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default function ResidentDashboard() {
-  const invoices = useInvoices()
-  const tokens = useTokenPurchases()
-  const bookings = useFacilityBookings()
-  const tickets = useResidentTickets()
+  const { session } = useAuth()
+  const uid = session?.unitId
+
+  const { data: apiInvoices } = useApiInvoices(uid ? { unit_id: uid } : undefined)
+  const { data: apiTokens } = useApiTokenPurchases(uid ? { unit_id: uid } : undefined)
+  const { data: apiBookings } = useApiBookings({ status: 'confirmed' })
+  const { data: apiTickets } = useApiTickets(uid ? { unit_id: uid } : undefined)
+
+  const mockInvoices = useInvoices()
+  const mockTokens = useTokenPurchases()
+  const mockBookings = useFacilityBookings()
+  const mockTickets = useResidentTickets()
+
+  // Pakai API jika ada, fallback ke mock
+  const invoices = apiInvoices && apiInvoices.length > 0
+    ? apiInvoices.map((i) => ({ id: i.id, invoice_type: i.invoice_type, total_amount: parseFloat(i.total_amount), due_date: i.due_date, payment_status: i.payment_status }))
+    : mockInvoices
+
+  const tokens = apiTokens && apiTokens.length > 0
+    ? apiTokens.map((t) => ({ id: t.id, nominal: parseFloat(t.nominal), token_code: t.token_code ?? null, invoice_number: t.invoice_number, status: t.status as 'pending' | 'success' | 'failed' }))
+    : mockTokens
+
+  const bookings = apiBookings && apiBookings.length > 0
+    ? apiBookings.map((b) => ({ id: b.id, facility_id: b.facility_id, booking_date: b.booking_date, start_time: b.start_time, end_time: b.end_time, status: b.status as 'confirmed' | 'cancelled' | 'completed', created_at: b.created_at }))
+    : mockBookings
+
+  const tickets = apiTickets && apiTickets.length > 0
+    ? apiTickets.map((t) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority, technician: t.technician_name ?? undefined }))
+    : mockTickets
 
   const unpaid = invoices.filter((i) => i.payment_status === 'unpaid')
   const unpaidTotal = unpaid.reduce((s, i) => s + i.total_amount, 0)
@@ -51,7 +78,7 @@ export default function ResidentDashboard() {
   const upcomingBooking = bookings
     .filter((b) => b.status === 'confirmed')
     .sort((a, b) => (a.booking_date + a.start_time).localeCompare(b.booking_date + b.start_time))[0]
-  const bookingFacility = upcomingBooking ? facilities.find((f) => f.id === upcomingBooking.facility_id) ?? facilities[0] : null
+  const bookingFacility = upcomingBooking ? mockFacilities.find((f) => f.id === upcomingBooking.facility_id) ?? mockFacilities[0] : null
   const bookingDateObj = upcomingBooking ? new Date(`${upcomingBooking.booking_date}T00:00`) : null
 
   const activeTicket = tickets.find((t) => ['open', 'assigned', 'in_progress'].includes(t.status)) ?? tickets[0]

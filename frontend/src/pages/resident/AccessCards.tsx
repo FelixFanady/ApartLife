@@ -3,13 +3,37 @@ import { Icon } from '@/components/Icon'
 import { Badge, SectionHead } from '@/components/ui'
 import { PageHead, Toast } from '@/components/PageKit'
 import { residentAccessCards, unit } from '@/data/mock'
+import { useAuth } from '@/auth/AuthContext'
+import { listAccessCards } from '@/lib/api'
+import { useEffect } from 'react'
+import type { ApiAccessCard } from '@/lib/api'
 
 const maskUid = (uid: string) => `${uid.slice(0, 4)} ••••`
 
 export default function ResidentAccessCards() {
+  const { session } = useAuth()
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [apiCards, setApiCards] = useState<ApiAccessCard[] | null>(null)
+
+  useEffect(() => {
+    if (!session?.unitId) return
+    listAccessCards({ unit_id: session.unitId })
+      .then((p) => setApiCards(p.items))
+      .catch(() => setApiCards(null))
+  }, [session?.unitId])
+
+  // Konversi ApiAccessCard → format yang dipakai UI (sama dengan mock)
+  const cards = apiCards && apiCards.length > 0
+    ? apiCards.map((c) => ({
+        id: c.id,
+        unit_id: String(c.unit_id),
+        rfid_uid: c.rfid_uid,
+        holder_name: c.holder_name,
+        authorized_floor: c.authorized_floor,
+      }))
+    : residentAccessCards
 
   const toggleReveal = (id: string) => setRevealed((r) => ({ ...r, [id]: !r[id] }))
 
@@ -29,7 +53,7 @@ export default function ResidentAccessCards() {
         <div className="stack" style={{ gap: 14 }}>
           <div className="text-sm text-muted">Kartu RFID terdaftar</div>
           <div className="svc-hero-big">
-            {residentAccessCards.length}
+            {cards.length}
             <span>kartu aktif</span>
           </div>
           <div className="svc-facts">
@@ -55,9 +79,9 @@ export default function ResidentAccessCards() {
         <div className="svc-col">
           <Toast text={toast} onClose={() => setToast(null)} />
           <section className="stack">
-            <SectionHead title="Kartu milik unit" action={<span className="text-sm text-muted">{residentAccessCards.length} kartu</span>} />
+            <SectionHead title="Kartu milik unit" action={<span className="text-sm text-muted">{cards.length} kartu</span>} />
             <div className="veh-grid">
-              {residentAccessCards.map((c) => {
+              {cards.map((c) => {
                 const show = !!revealed[c.id]
                 return (
                   <article key={c.id} className="card veh-card">

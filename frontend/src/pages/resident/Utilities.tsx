@@ -5,7 +5,7 @@ import { Badge, BarChart, SectionHead, rupiah } from '@/components/ui'
 import {
   createTokenPurchase,
   paymentStatus,
-  tariffs,
+  tariffs as mockTariffs,
   unit,
   useInvoices,
   useTokenPurchases,
@@ -14,6 +14,8 @@ import {
   type UtilityRecord,
   type UtilityType,
 } from '@/data/mock'
+import { useAuth } from '@/auth/AuthContext'
+import { useApiTariffs, useApiUtilityRecords, useApiTokenPurchases, apiBuyToken } from '@/lib/hooks'
 import '@/styles/utilities.css'
 
 const NOMINALS = [20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000]
@@ -26,24 +28,56 @@ const meta: Record<UtilityType, { label: string; icon: IconName; unit: string }>
 const num = (n: number, d = 0) => n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d })
 const monthName = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-const kwhOf = (nominal: number) => Math.floor((nominal / tariffs.electricity.rate_per_unit) * 10) / 10
+const kwhOf = (nominal: number) => Math.floor((nominal / mockTariffs.electricity.rate_per_unit) * 10) / 10
 
 /** Listrik: perkiraan dari tarif per kWh. Air: pemakaian * tarif dasar + biaya admin (sesuai utility_tariffs). */
-function costOf(r: UtilityRecord) {
+function costOf(r: UtilityRecord, activeTariffs = mockTariffs) {
   if (r.utility_type === 'water') {
-    const t = tariffs.water
+    const t = activeTariffs.water
     return Math.round(r.usage_total * t.rate_per_unit + t.admin_fee)
   }
-  return Math.round(r.usage_total * tariffs.electricity.rate_per_unit)
+  return Math.round(r.usage_total * activeTariffs.electricity.rate_per_unit)
 }
 
 export default function Utilities() {
+  const { session } = useAuth()
+  const uid = session?.unitId
+
+  const { data: apiTariffsRaw } = useApiTariffs()
+  const { data: apiRecordsElec } = useApiUtilityRecords(uid ? { unit_id: uid, utility_type: 'electricity' } : undefined)
+  const { data: apiRecordsWater } = useApiUtilityRecords(uid ? { unit_id: uid, utility_type: 'water' } : undefined)
+  const { data: apiTokensRaw, reload: reloadTokens } = useApiTokenPurchases(uid ? { unit_id: uid } : undefined)
+
+  // Tarif dari API atau mock
+  const tariffs = apiTariffsRaw && apiTariffsRaw.length > 0
+    ? {
+        electricity: { rate_per_unit: parseFloat(apiTariffsRaw.find((t) => t.utility_type === 'electricity_token')?.rate_per_unit ?? String(mockTariffs.electricity.rate_per_unit)), admin_fee: parseFloat(apiTariffsRaw.find((t) => t.utility_type === 'electricity_token')?.admin_fee ?? String(mockTariffs.electricity.admin_fee)) },
+        water: { rate_per_unit: parseFloat(apiTariffsRaw.find((t) => t.utility_type === 'water')?.rate_per_unit ?? String(mockTariffs.water.rate_per_unit)), admin_fee: parseFloat(apiTariffsRaw.find((t) => t.utility_type === 'water')?.admin_fee ?? String(mockTariffs.water.admin_fee)) },
+      }
+    : mockTariffs
+
+  // Utility records dari API atau mock
+  const apiRecordsMap: Record<UtilityType, UtilityRecord[]> = {
+    electricity: apiRecordsElec && apiRecordsElec.length > 0
+      ? apiRecordsElec.map((r) => ({ id: r.id, unit_id: String(r.unit_id), invoice_id: r.invoice_id ?? null, utility_type: 'electricity' as UtilityType, label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }), initial_meter: parseFloat(r.initial_meter), final_meter: parseFloat(r.final_meter), usage_total: parseFloat(r.usage_total), reading_date: r.reading_date }))
+      : utilityRecords.electricity,
+    water: apiRecordsWater && apiRecordsWater.length > 0
+      ? apiRecordsWater.map((r) => ({ id: r.id, unit_id: String(r.unit_id), invoice_id: r.invoice_id ?? null, utility_type: 'water' as UtilityType, label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }), initial_meter: parseFloat(r.initial_meter), final_meter: parseFloat(r.final_meter), usage_total: parseFloat(r.usage_total), reading_date: r.reading_date }))
+      : utilityRecords.water,
+  }
+
+  // Token purchases dari API atau mock
+  const apiTokenList: TokenPurchase[] | null = apiTokensRaw && apiTokensRaw.length > 0
+    ? apiTokensRaw.map((t) => ({ id: t.id, unit_id: unit.id, invoice_id: t.invoice_id, invoice_number: t.invoice_number, nominal: parseFloat(t.nominal), token_code: t.token_code ?? null, status: t.status as TokenPurchase['status'] }))
+    : null
+
   const [params, setParams] = useSearchParams()
   const tabParam = params.get('tab') as UtilityType | null
   const [type, setType] = useState<UtilityType>(tabParam === 'water' ? 'water' : 'electricity')
-  const records = utilityRecords[type]
+  const records = apiRecordsMap[type]
   const [selIdx, setSelIdx] = useState(records.length - 1)
-  const tokens = useTokenPurchases()
+  const mockTokens = useTokenPurchases()
+  const tokens: TokenPurchase[] = apiTokenList ?? mockTokens
   const invoices = useInvoices()
   const [nominal, setNominal] = useState(100_000)
   const [notice, setNotice] = useState<{ amount: number; invoiceNumber: string } | null>(null)
@@ -52,13 +86,14 @@ export default function Utilities() {
   useEffect(() => {
     if (tabParam === 'water' || tabParam === 'electricity') {
       setType(tabParam)
-      setSelIdx(utilityRecords[tabParam].length - 1)
+      setSelIdx(apiRecordsMap[tabParam].length - 1)
       setParams({}, { replace: true })
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabParam, setParams])
 
   const m = meta[type]
-  const sel = records[selIdx]
+  const sel = records[selIdx] ?? records[records.length - 1]
   const prev = records[selIdx - 1]
   const delta = prev ? ((sel.usage_total - prev.usage_total) / prev.usage_total) * 100 : null
   const avg = records.reduce((s, r) => s + r.usage_total, 0) / records.length
@@ -71,9 +106,15 @@ export default function Utilities() {
     setSelIdx(utilityRecords[t].length - 1)
   }
 
-  const buy = () => {
-    const inv = createTokenPurchase(nominal)
-    setNotice({ amount: inv.total_amount, invoiceNumber: inv.invoice_number })
+  const buy = async () => {
+    try {
+      const res = await apiBuyToken(nominal)
+      reloadTokens()
+      setNotice({ amount: parseFloat(res.invoice.total_amount), invoiceNumber: res.invoice.invoice_number })
+    } catch {
+      const inv = createTokenPurchase(nominal)
+      setNotice({ amount: inv.total_amount, invoiceNumber: inv.invoice_number })
+    }
   }
 
   const copy = (t: TokenPurchase) => {

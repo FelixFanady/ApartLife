@@ -4,13 +4,14 @@ import { Badge, SectionHead } from '@/components/ui'
 import { PageHead } from '@/components/PageKit'
 import {
   TODAY,
+  facilities as mockFacilities,
+  useFacilityBookings,
   cancelFacilityBooking,
   createFacilityBooking,
-  facilities,
-  useFacilityBookings,
   type Facility,
   type FacilityBooking,
 } from '@/data/mock'
+import { useApiFacilities, useApiBookings, apiCreateBooking, apiCancelBooking } from '@/lib/hooks'
 import '@/styles/services.css'
 
 type Slot = { start: string; end: string; off: boolean }
@@ -63,7 +64,39 @@ function buildSlots(f: Facility, date: string, bookings: FacilityBooking[]): Slo
 }
 
 export default function ResidentFacilities() {
-  const bookings = useFacilityBookings()
+  const { data: apiFacilities } = useApiFacilities()
+  const { data: apiBookings, reload: reloadBookings } = useApiBookings({ status: 'confirmed' })
+  const mockBookings = useFacilityBookings()
+
+  // Pakai data API jika ada, fallback ke mock
+  const facilities: Facility[] = useMemo(() => {
+    if (apiFacilities && apiFacilities.length > 0) {
+      return apiFacilities.map((f) => ({
+        ...f,
+        icon: (mockFacilities.find((m) => m.id === f.id)?.icon ?? 'sparkle') as Facility['icon'],
+        tone: mockFacilities.find((m) => m.id === f.id)?.tone ?? 'green',
+        note: mockFacilities.find((m) => m.id === f.id)?.note ?? '',
+        amenities: mockFacilities.find((m) => m.id === f.id)?.amenities ?? [],
+        rules: mockFacilities.find((m) => m.id === f.id)?.rules ?? [],
+      }))
+    }
+    return mockFacilities
+  }, [apiFacilities])
+
+  const bookings: FacilityBooking[] = useMemo(() => {
+    if (apiBookings && apiBookings.length > 0) {
+      return apiBookings.map((b) => ({
+        id: b.id,
+        facility_id: b.facility_id,
+        booking_date: b.booking_date,
+        start_time: b.start_time,
+        end_time: b.end_time,
+        status: b.status as FacilityBooking['status'],
+        created_at: b.created_at.slice(0, 10),
+      }))
+    }
+    return mockBookings
+  }, [apiBookings, mockBookings])
   const [fid, setFid] = useState<string>('f1')
   const [date, setDate] = useState(isoOf(days[0]))
   const [slot, setSlot] = useState<string | null>(null)
@@ -102,9 +135,14 @@ export default function ResidentFacilities() {
     setSlot(null)
     setNotice(null)
   }
-  const confirm = () => {
+  const confirm = async () => {
     if (!chosen) return
-    createFacilityBooking(f.id, date, chosen.start, chosen.end)
+    try {
+      await apiCreateBooking({ facility_id: f.id, booking_date: date, start_time: chosen.start, end_time: chosen.end })
+      reloadBookings()
+    } catch {
+      createFacilityBooking(f.id, date, chosen.start, chosen.end)
+    }
     setNotice(`${f.name}, ${fmtLong(date)} pukul ${chosen.start}–${chosen.end}`)
     setSlot(null)
   }
@@ -264,7 +302,7 @@ export default function ResidentFacilities() {
                           <span>
                             <Icon name="card" size={13} /> Tap kartu akses RFID di pintu masuk
                           </span>
-                          <button className="ticket-cancel" onClick={() => cancelFacilityBooking(b.id)}>
+                          <button className="ticket-cancel" onClick={() => { void (apiCancelBooking(b.id).then(reloadBookings).catch(() => cancelFacilityBooking(b.id))) }}>
                             Batalkan
                           </button>
                         </div>
@@ -379,7 +417,7 @@ export default function ResidentFacilities() {
             </div>
           </div>
 
-          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={!chosen} onClick={confirm}>
+          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={!chosen} onClick={() => void confirm()}>
             {chosen ? `Booking ${chosen.start}–${chosen.end}` : 'Pilih jam dulu'}
           </button>
           {notice && (

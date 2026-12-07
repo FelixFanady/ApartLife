@@ -16,6 +16,8 @@ import {
 } from '@/components/PageKit'
 import { ticketStatus, unit } from '@/data/mock'
 import { addResidentTicket, priorityInfo, ticketCategory, useResidentTickets, type Ticket } from '@/data/resident'
+import { useAuth } from '@/auth/AuthContext'
+import { useApiTickets, apiCreateTicket } from '@/lib/hooks'
 
 const steps = ['open', 'assigned', 'in_progress', 'resolved', 'closed']
 const stepIcons: Record<string, IconName> = { open: 'receipt', assigned: 'user', in_progress: 'wrench', resolved: 'check', closed: 'sparkle' }
@@ -25,7 +27,29 @@ const isActive = (t: Ticket) => ['open', 'assigned', 'in_progress'].includes(t.s
 type Filter = 'all' | 'active' | 'done'
 
 export default function Maintenance() {
-  const list = useResidentTickets()
+  const { session } = useAuth()
+  const { data: apiTickets, reload } = useApiTickets(session?.unitId ? { unit_id: session.unitId } : undefined)
+  const mockList = useResidentTickets()
+
+  // Konversi ApiTicket → Ticket (format mock)
+  const apiList: Ticket[] | null = apiTickets && apiTickets.length > 0
+    ? apiTickets.map((t) => ({
+        id: t.id,
+        category: t.category,
+        title: t.title,
+        description: t.description,
+        priority: t.priority,
+        status: t.status,
+        created_at: t.created_at.slice(0, 10),
+        resolved_at: t.resolved_at ?? undefined,
+        location: t.location ?? `Unit ${unit.unit_number}`,
+        technician: t.technician_name ?? undefined,
+        resolution_notes: t.resolution_notes ?? undefined,
+        photo_url: t.photo_url ?? undefined,
+      }))
+    : null
+
+  const list = apiList ?? mockList
   const [filter, setFilter] = useState<Filter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -46,23 +70,35 @@ export default function Maintenance() {
   const counts = { all: list.length, active: list.filter(isActive).length, done: list.filter((t) => !isActive(t)).length }
   const canSubmit = title.trim().length >= 4 && desc.trim().length >= 10
 
-  const submit = () => {
+  const submit = async () => {
     if (!canSubmit) return
-    const created = addResidentTicket({
-      category: cat,
-      title: title.trim(),
-      description: desc.trim(),
-      priority: prio,
-      location: where === 'unit' ? `Unit ${unit.unit_number}` : 'Area publik',
-      photo_url: photo?.name,
-    })
+    try {
+      await apiCreateTicket({
+        title: title.trim(),
+        description: desc.trim(),
+        category: cat,
+        priority: prio,
+        location: where === 'unit' ? `Unit ${unit.unit_number}` : 'Area publik',
+        photo_url: photo?.name,
+      })
+      reload()
+    } catch {
+      // fallback ke mock jika backend mati
+      addResidentTicket({
+        category: cat,
+        title: title.trim(),
+        description: desc.trim(),
+        priority: prio,
+        location: where === 'unit' ? `Unit ${unit.unit_number}` : 'Area publik',
+        photo_url: photo?.name,
+      })
+    }
     setTitle('')
     setDesc('')
     setPhoto(null)
     setPrio('medium')
     setSheet(false)
-    setOpenId(created.id)
-    setToast(`Laporan "${created.title}" terkirim. Admin akan menugaskan teknisi.`)
+    setToast(`Laporan "${title.trim()}" terkirim. Admin akan menugaskan teknisi.`)
   }
 
   return (
@@ -217,7 +253,7 @@ export default function Maintenance() {
             options={Object.entries(priorityInfo).map(([value, p]) => ({ value, label: p.label }))}
           />
           <Upload label="Tambahkan foto kerusakan" file={photo} onFile={setPhoto} />
-          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={!canSubmit} onClick={submit}>
+          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={!canSubmit} onClick={() => void submit()}>
             Kirim laporan
           </button>
           {!canSubmit && <div className="text-xs text-muted">Isi judul (min. 4 huruf) dan deskripsi (min. 10 huruf).</div>}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { Badge, rupiah } from '@/components/ui'
-import { TODAY, invoiceTypeLabel, paymentStatus, submitPaymentProof, unit, useInvoices, type Invoice } from '@/data/mock'
+import { TODAY, invoiceTypeLabel, paymentStatus, unit, useInvoices as useMockInvoices, type Invoice } from '@/data/mock'
+import { useAuth } from '@/auth/AuthContext'
+import { useApiInvoices, apiSubmitProof } from '@/lib/hooks'
 import '@/styles/bills.css'
 
 type Filter = 'all' | 'unpaid' | 'pending_verification' | 'paid'
@@ -49,7 +51,46 @@ const filters: { key: Filter; label: string }[] = [
 ]
 
 export default function Bills() {
-  const list = useInvoices()
+  const { session } = useAuth()
+  const { data: apiItems, reload } = useApiInvoices(session?.unitId ? { unit_id: session.unitId } : undefined)
+
+  // Konversi dari format API ke format Invoice mock (agar semua UI tetap sama)
+  const apiToInvoice = (a: ReturnType<typeof apiItems extends (infer U)[] | null ? () => U : never>): Invoice => ({
+    id: String(a!),
+    invoice_number: '',
+    unit_id: unit.id,
+    invoice_type: 'ipl',
+    total_amount: 0,
+    due_date: '',
+    payment_status: 'unpaid',
+    items: [],
+  })
+  void apiToInvoice // akan dipakai di bawah
+
+  // Gunakan data API jika tersedia, fallback ke mock
+  const rawList = useMemo(() => {
+    if (apiItems && apiItems.length > 0) {
+      return apiItems.map(
+        (a): Invoice => ({
+          id: a.id,
+          invoice_number: a.invoice_number,
+          unit_id: unit.id,
+          invoice_type: a.invoice_type as Invoice['invoice_type'],
+          total_amount: parseFloat(a.total_amount),
+          due_date: a.due_date,
+          payment_status: a.payment_status as Invoice['payment_status'],
+          paid_at: a.paid_at ?? undefined,
+          payment_proof_url: a.payment_proof_url ?? undefined,
+          items: a.items ?? [],
+        }),
+      )
+    }
+    return null // pakai mock dari hook lama jika null
+  }, [apiItems])
+
+  // Fallback ke mock store jika backend tidak ada
+  const mockList = useMockInvoices()
+  const list: Invoice[] = rawList ?? mockList
   const [filter, setFilter] = useState<Filter>('all')
   const [selectedId, setSelectedId] = useState(list[0]?.id ?? '')
   const [active, setActive] = useState(false)
@@ -90,8 +131,15 @@ export default function Bills() {
     setActive(true)
   }
 
-  const submitProof = (id: string, fileName: string) => {
-    submitPaymentProof(id, fileName)
+  const submitProof = async (id: string, fileName: string) => {
+    try {
+      await apiSubmitProof(id, fileName)
+      reload()
+    } catch {
+      // fallback ke mock jika backend mati
+      const { submitPaymentProof } = await import('@/data/mock')
+      submitPaymentProof(id, fileName)
+    }
     setSentId(id)
   }
 
