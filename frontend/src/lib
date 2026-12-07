@@ -1,0 +1,712 @@
+/**
+ * React hooks yang fetch data dari backend Go.
+ * Jika backend mati atau token tidak ada, kembalikan array kosong
+ * sehingga halaman bisa tetap menampilkan mock data sebagai fallback.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  cancelBookingApi,
+  completeBookingApi,
+  createBookingApi,
+  createTicketApi,
+  createTokenPurchaseApi,
+  getFacilityAvailability,
+  listBookings,
+  listFacilities,
+  listInvoices,
+  listTickets,
+  listTokenPurchases,
+  listUtilityRecords,
+  listUnits,
+  listProfiles,
+  listAccessCards,
+  listTariffs,
+  submitPaymentProofApi,
+  assignTicketApi,
+  updateTicketStatusApi,
+  type ApiBooking,
+  type ApiFacility,
+  type ApiInvoice,
+  type ApiSlot,
+  type ApiTicket,
+  type ApiTokenPurchase,
+  type ApiUtilityRecord,
+  type ApiUnit,
+  type ApiProfile,
+  type ApiAccessCard,
+  type ApiTariff,
+} from './api'
+
+type Status = 'idle' | 'loading' | 'ok' | 'error'
+
+// Re-export tipe yang dipakai halaman
+export type { ApiUnit, ApiProfile, ApiAccessCard, ApiTariff, ApiTicket, ApiBooking, ApiInvoice, ApiTokenPurchase, ApiUtilityRecord }
+
+function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null)
+  const [status, setStatus] = useState<Status>('idle')
+  const fetcherRef = useRef(fetcher)
+  fetcherRef.current = fetcher
+
+  const run = useCallback(() => {
+    setStatus('loading')
+    fetcherRef
+      .current()
+      .then((d) => {
+        setData(d)
+        setStatus('ok')
+      })
+      .catch(() => setStatus('error'))
+  }, [])
+
+  useEffect(() => {
+    run()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+
+  return { data, status, reload: run }
+}
+
+/* ---------- Invoices ---------- */
+
+export function useApiInvoices(params?: { unit_id?: number; payment_status?: string }) {
+  return useFetch<ApiInvoice[]>(
+    async () => {
+      const page = await listInvoices(params)
+      return page.items
+    },
+    [params?.unit_id, params?.payment_status],
+  )
+}
+
+export async function apiSubmitProof(id: string, fileName: string) {
+  return submitPaymentProofApi(id, fileName)
+}
+
+/* ---------- Token purchases ---------- */
+
+export function useApiTokenPurchases(params?: { unit_id?: number }) {
+  return useFetch<ApiTokenPurchase[]>(
+    async () => {
+      const page = await listTokenPurchases(params)
+      return page.items
+    },
+    [params?.unit_id],
+  )
+}
+
+export async function apiBuyToken(nominal: number) {
+  return createTokenPurchaseApi(nominal)
+}
+
+/* ---------- Utility records ---------- */
+
+export function useApiUtilityRecords(params?: { unit_id?: number; utility_type?: string }) {
+  return useFetch<ApiUtilityRecord[]>(
+    async () => {
+      const page = await listUtilityRecords(params)
+      return page.items
+    },
+    [params?.unit_id, params?.utility_type],
+  )
+}
+
+/* ---------- Maintenance tickets ---------- */
+
+export function useApiTickets(params?: { unit_id?: number; status?: string }) {
+  return useFetch<ApiTicket[]>(
+    async () => {
+      const page = await listTickets(params)
+      return page.items
+    },
+    [params?.unit_id, params?.status],
+  )
+}
+
+export async function apiCreateTicket(body: Parameters<typeof createTicketApi>[0]) {
+  return createTicketApi(body)
+}
+
+/* ---------- Facilities ---------- */
+
+export function useApiFacilities() {
+  return useFetch<ApiFacility[]>(async () => {
+    const page = await listFacilities()
+    return page.items
+  })
+}
+
+export function useApiFacilityAvailability(facilityId: string, date: string) {
+  return useFetch<ApiSlot[]>(() => getFacilityAvailability(facilityId, date), [facilityId, date])
+}
+
+/* ---------- Facility bookings ---------- */
+
+export function useApiBookings(params?: { facility_id?: string; status?: string }) {
+  const { data, status, reload } = useFetch<ApiBooking[]>(
+    async () => {
+      const page = await listBookings(params)
+      return page.items
+    },
+    [params?.facility_id, params?.status],
+  )
+  return { data, status, reload }
+}
+
+export async function apiCreateBooking(body: Parameters<typeof createBookingApi>[0]) {
+  return createBookingApi(body)
+}
+
+export async function apiCancelBooking(id: string) {
+  return cancelBookingApi(id)
+}
+
+/* ---------- Units ---------- */
+
+export function useApiUnits(params?: { tower_block?: string; status?: string }) {
+  return useFetch(
+    async () => {
+      const page = await listUnits(params)
+      return page.items
+    },
+    [params?.tower_block, params?.status],
+  )
+}
+
+/* ---------- Profiles ---------- */
+
+export function useApiProfiles(params?: { role?: string }) {
+  return useFetch(
+    async () => {
+      const page = await listProfiles(params)
+      return page.items
+    },
+    [params?.role],
+  )
+}
+
+/* ---------- Access cards (admin) ---------- */
+
+export function useApiAccessCards(params?: { unit_id?: number }) {
+  return useFetch(
+    async () => {
+      const page = await listAccessCards(params)
+      return page.items
+    },
+    [params?.unit_id],
+  )
+}
+
+/* ---------- Tariffs ---------- */
+
+export function useApiTariffs() {
+  return useFetch(() => listTariffs())
+}
+
+/* ---------- Utility records (admin) ---------- */
+
+export function useApiUtilityRecordsAdmin() {
+  return useFetch(async () => {
+    const page = await listUtilityRecords()
+    return page.items
+  })
+}
+
+/* ---------- Token purchases (admin) ---------- */
+
+export function useApiTokenPurchasesAdmin() {
+  return useFetch(async () => {
+    const page = await listTokenPurchases()
+    return page.items
+  })
+}
+
+/* ---------- Invoices (admin) ---------- */
+
+export function useApiInvoicesAdmin(params?: { payment_status?: string }) {
+  return useFetch(
+    async () => {
+      const page = await listInvoices(params)
+      return page.items
+    },
+    [params?.payment_status],
+  )
+}
+
+/* ---------- Tickets (admin/tech) ---------- */
+
+export function useApiTicketsAll(params?: { status?: string }) {
+  return useFetch(
+    async () => {
+      const page = await listTickets(params)
+      return page.items
+    },
+    [params?.status],
+  )
+}
+
+export async function apiAssignTicket(id: string, assigned_technician_id: string) {
+  return assignTicketApi(id, assigned_technician_id)
+}
+
+export async function apiUpdateTicketStatus(id: string, status: string, resolution_notes?: string) {
+  return updateTicketStatusApi(id, status, resolution_notes)
+}
+
+/* ---------- Facility bookings (admin) ---------- */
+
+export function useApiBookingsAdmin() {
+  return useFetch(async () => {
+    const page = await listBookings()
+    return page.items
+  })
+}
+
+export async function apiCompleteBooking(id: string) {
+  return completeBookingApi(id)
+}
+
+/**
+ * Thin HTTP client untuk backend Go (port 8080).
+ * Semua request lewat Vite proxy /api → http://127.0.0.1:8080/api
+ */
+
+const TOKEN_KEY = 'hunianhub.token'
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function setToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+
+export function clearToken(): void {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+
+  if (!res.ok) {
+    let code = 'UNKNOWN'
+    let message = res.statusText
+    try {
+      const err = (await res.json()) as { code?: string; message?: string }
+      code = err.code ?? code
+      message = err.message ?? message
+    } catch {
+      // Abaikan jika body bukan JSON
+    }
+    throw new ApiError(res.status, code, message)
+  }
+
+  // 204 No Content
+  if (res.status === 204) return undefined as T
+  return res.json() as Promise<T>
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
+  put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
+}
+
+/* ============================================================
+   Tipe-tipe response dari backend
+   ============================================================ */
+
+export type LoginResponse = {
+  token: string
+  profile: {
+    id: string
+    full_name: string
+    email: string
+    role: 'admin' | 'resident' | 'technician'
+    unit_id?: number | null
+  }
+}
+
+export type MeResponse = {
+  id: string
+  full_name: string
+  email: string
+  role: 'admin' | 'resident' | 'technician'
+  unit_id?: number | null
+  phone_number?: string | null
+}
+
+export type PageResponse<T> = {
+  items: T[]
+  total: number
+  page: number
+  page_size: number
+}
+
+/* ---------- Auth ---------- */
+
+export async function loginApi(identifier: string, password: string): Promise<LoginResponse> {
+  return api.post<LoginResponse>('/api/v1/auth/login', { identifier, password })
+}
+
+export async function logoutApi(): Promise<void> {
+  return api.post<void>('/api/v1/auth/logout')
+}
+
+export async function meApi(): Promise<MeResponse> {
+  return api.get<MeResponse>('/api/v1/me')
+}
+
+/* ---------- Invoices ---------- */
+
+export type ApiInvoice = {
+  id: string
+  invoice_number: string
+  unit_id: number
+  invoice_type: string
+  total_amount: string
+  due_date: string
+  payment_status: string
+  paid_at?: string | null
+  payment_proof_url?: string | null
+  items?: { label: string; amount: number }[]
+}
+
+export function listInvoices(params?: { unit_id?: number; payment_status?: string; invoice_type?: string }) {
+  const q = new URLSearchParams()
+  if (params?.unit_id) q.set('unit_id', String(params.unit_id))
+  if (params?.payment_status) q.set('payment_status', params.payment_status)
+  if (params?.invoice_type) q.set('invoice_type', params.invoice_type)
+  return api.get<PageResponse<ApiInvoice>>(`/api/v1/invoices?${q}`)
+}
+
+export function getInvoice(id: string) {
+  return api.get<ApiInvoice>(`/api/v1/invoices/${id}`)
+}
+
+export function submitPaymentProofApi(id: string, payment_proof_url: string) {
+  return api.post<ApiInvoice>(`/api/v1/invoices/${id}/payment-proof`, { payment_proof_url })
+}
+
+export function verifyInvoiceApi(id: string, action: 'approve' | 'reject') {
+  return api.post<ApiInvoice>(`/api/v1/invoices/${id}/verify`, { action })
+}
+
+export function cancelInvoiceApi(id: string) {
+  return api.post<ApiInvoice>(`/api/v1/invoices/${id}/cancel`)
+}
+
+export function createInvoiceApi(body: {
+  unit_id: number
+  invoice_type: string
+  due_date: string
+  items: { label: string; amount: number }[]
+}) {
+  return api.post<ApiInvoice>('/api/v1/invoices', body)
+}
+
+/* ---------- Utility tariffs ---------- */
+
+export type ApiTariff = {
+  id: string
+  utility_type: string
+  rate_per_unit: string
+  admin_fee: string
+}
+
+export function listTariffs() {
+  return api.get<ApiTariff[]>('/api/v1/utility-tariffs')
+}
+
+export function updateTariffApi(id: string, body: { rate_per_unit: number; admin_fee: number }) {
+  return api.patch<ApiTariff>(`/api/v1/utility-tariffs/${id}`, body)
+}
+
+/* ---------- Utility records ---------- */
+
+export type ApiUtilityRecord = {
+  id: string
+  unit_id: number
+  utility_type: string
+  initial_meter: string
+  final_meter: string
+  usage_total: string
+  reading_date: string
+  invoice_id?: string | null
+}
+
+export function listUtilityRecords(params?: { unit_id?: number; utility_type?: string }) {
+  const q = new URLSearchParams()
+  if (params?.unit_id) q.set('unit_id', String(params.unit_id))
+  if (params?.utility_type) q.set('utility_type', params.utility_type)
+  return api.get<PageResponse<ApiUtilityRecord>>(`/api/v1/utility-records?${q}`)
+}
+
+export function createUtilityRecordApi(body: {
+  unit_id: number
+  utility_type: string
+  initial_meter: number
+  final_meter: number
+  reading_date: string
+}) {
+  return api.post<ApiUtilityRecord>('/api/v1/utility-records', body)
+}
+
+/* ---------- Token purchases ---------- */
+
+export type ApiTokenPurchase = {
+  id: string
+  unit_id: number
+  invoice_id: string
+  invoice_number: string
+  nominal: string
+  token_code?: string | null
+  status: string
+}
+
+export function listTokenPurchases(params?: { unit_id?: number }) {
+  const q = new URLSearchParams()
+  if (params?.unit_id) q.set('unit_id', String(params.unit_id))
+  return api.get<PageResponse<ApiTokenPurchase>>(`/api/v1/token-purchases?${q}`)
+}
+
+export function createTokenPurchaseApi(nominal: number) {
+  return api.post<{ invoice: ApiInvoice; token_purchase: ApiTokenPurchase }>('/api/v1/token-purchases', { nominal })
+}
+
+/* ---------- Maintenance tickets ---------- */
+
+export type ApiTicket = {
+  id: string
+  title: string
+  description: string
+  category: string
+  priority: string
+  status: string
+  location?: string | null
+  photo_url?: string | null
+  unit_id?: number | null
+  reporter_id?: string | null
+  assigned_technician_id?: string | null
+  technician_name?: string | null
+  created_at: string
+  resolved_at?: string | null
+  resolution_notes?: string | null
+}
+
+export function listTickets(params?: { unit_id?: number; status?: string; priority?: string; category?: string }) {
+  const q = new URLSearchParams()
+  if (params?.unit_id) q.set('unit_id', String(params.unit_id))
+  if (params?.status) q.set('status', params.status)
+  if (params?.priority) q.set('priority', params.priority)
+  if (params?.category) q.set('category', params.category)
+  return api.get<PageResponse<ApiTicket>>(`/api/v1/maintenance-tickets?${q}`)
+}
+
+export function getTicket(id: string) {
+  return api.get<ApiTicket>(`/api/v1/maintenance-tickets/${id}`)
+}
+
+export function createTicketApi(body: {
+  title: string
+  description: string
+  category: string
+  priority: string
+  location?: string
+  photo_url?: string
+}) {
+  return api.post<ApiTicket>('/api/v1/maintenance-tickets', body)
+}
+
+export function assignTicketApi(id: string, assigned_technician_id: string) {
+  return api.post<ApiTicket>(`/api/v1/maintenance-tickets/${id}/assign`, { assigned_technician_id })
+}
+
+export function updateTicketStatusApi(id: string, status: string, resolution_notes?: string) {
+  return api.patch<ApiTicket>(`/api/v1/maintenance-tickets/${id}/status`, { status, resolution_notes })
+}
+
+/* ---------- Facilities ---------- */
+
+export type ApiFacility = {
+  id: string
+  name: string
+  max_capacity: number
+  open_time: string
+  close_time: string
+  slot_duration_minutes: number
+  is_active: boolean
+}
+
+export type ApiSlot = {
+  start_time: string
+  end_time: string
+  is_available: boolean
+}
+
+export function listFacilities(params?: { is_active?: boolean }) {
+  const q = new URLSearchParams()
+  if (params?.is_active !== undefined) q.set('is_active', String(params.is_active))
+  return api.get<PageResponse<ApiFacility>>(`/api/v1/facilities?${q}`)
+}
+
+export function getFacilityAvailability(id: string, date: string) {
+  return api.get<ApiSlot[]>(`/api/v1/facilities/${id}/availability?date=${date}`)
+}
+
+export function createFacilityApi(body: Omit<ApiFacility, 'id'>) {
+  return api.post<ApiFacility>('/api/v1/facilities', body)
+}
+
+export function updateFacilityApi(id: string, body: Partial<Omit<ApiFacility, 'id'>>) {
+  return api.patch<ApiFacility>(`/api/v1/facilities/${id}`, body)
+}
+
+/* ---------- Facility bookings ---------- */
+
+export type ApiBooking = {
+  id: string
+  facility_id: string
+  unit_id?: number | null
+  resident_id?: string | null
+  booking_date: string
+  start_time: string
+  end_time: string
+  status: string
+  created_at: string
+}
+
+export function listBookings(params?: { facility_id?: string; booking_date?: string; status?: string }) {
+  const q = new URLSearchParams()
+  if (params?.facility_id) q.set('facility_id', params.facility_id)
+  if (params?.booking_date) q.set('booking_date', params.booking_date)
+  if (params?.status) q.set('status', params.status)
+  return api.get<PageResponse<ApiBooking>>(`/api/v1/facility-bookings?${q}`)
+}
+
+export function createBookingApi(body: { facility_id: string; booking_date: string; start_time: string; end_time: string }) {
+  return api.post<ApiBooking>('/api/v1/facility-bookings', body)
+}
+
+export function cancelBookingApi(id: string) {
+  return api.post<ApiBooking>(`/api/v1/facility-bookings/${id}/cancel`)
+}
+
+export function completeBookingApi(id: string) {
+  return api.post<ApiBooking>(`/api/v1/facility-bookings/${id}/complete`)
+}
+
+/* ---------- Units ---------- */
+
+export type ApiUnit = {
+  id: number
+  unit_number: string
+  tower_block: string
+  floor: number
+  status: string
+}
+
+export function listUnits(params?: { tower_block?: string; status?: string; floor?: number }) {
+  const q = new URLSearchParams()
+  if (params?.tower_block) q.set('tower_block', params.tower_block)
+  if (params?.status) q.set('status', params.status)
+  if (params?.floor) q.set('floor', String(params.floor))
+  return api.get<PageResponse<ApiUnit>>(`/api/v1/units?${q}`)
+}
+
+export function createUnitApi(body: Omit<ApiUnit, 'id'>) {
+  return api.post<ApiUnit>('/api/v1/units', body)
+}
+
+export function updateUnitApi(id: number, body: Partial<Omit<ApiUnit, 'id'>>) {
+  return api.patch<ApiUnit>(`/api/v1/units/${id}`, body)
+}
+
+/* ---------- Profiles ---------- */
+
+export type ApiProfile = {
+  id: string
+  full_name: string
+  email: string
+  role: string
+  unit_id?: number | null
+  phone_number?: string | null
+  resident_type?: string | null
+  is_active: boolean
+}
+
+export function listProfiles(params?: { role?: string; unit_id?: number }) {
+  const q = new URLSearchParams()
+  if (params?.role) q.set('role', params.role)
+  if (params?.unit_id) q.set('unit_id', String(params.unit_id))
+  return api.get<PageResponse<ApiProfile>>(`/api/v1/profiles?${q}`)
+}
+
+export function createProfileApi(body: {
+  full_name: string
+  email: string
+  password: string
+  role: string
+  unit_id?: number | null
+  phone_number?: string | null
+}) {
+  return api.post<ApiProfile>('/api/v1/profiles', body)
+}
+
+export function updateProfileApi(id: string, body: Partial<Omit<ApiProfile, 'id' | 'email'>>) {
+  return api.patch<ApiProfile>(`/api/v1/profiles/${id}`, body)
+}
+
+/* ---------- Access cards ---------- */
+
+export type ApiAccessCard = {
+  id: string
+  unit_id: number
+  rfid_uid: string
+  holder_name: string
+  authorized_floor: number
+}
+
+export function listAccessCards(params?: { unit_id?: number }) {
+  const q = new URLSearchParams()
+  if (params?.unit_id) q.set('unit_id', String(params.unit_id))
+  return api.get<PageResponse<ApiAccessCard>>(`/api/v1/access-cards?${q}`)
+}
+
+export function createAccessCardApi(body: Omit<ApiAccessCard, 'id'>) {
+  return api.post<ApiAccessCard>('/api/v1/access-cards', body)
+}
+
+export function updateAccessCardApi(id: string, body: Partial<Omit<ApiAccessCard, 'id'>>) {
+  return api.patch<ApiAccessCard>(`/api/v1/access-cards/${id}`, body)
+}
+
+export function deleteAccessCardApi(id: string) {
+  return api.delete<{ deleted: boolean }>(`/api/v1/access-cards/${id}`)
+}
+
