@@ -54,6 +54,13 @@ func (s *FacilityService) CreateFacility(ctx context.Context, in FacilityInput) 
 	if in.CloseTime.Minutes() <= in.OpenTime.Minutes() {
 		return domain.Facility{}, domain.Invalid("close_time must be after open_time")
 	}
+	dup, err := s.facilities.ExistsByName(ctx, name, "")
+	if err != nil {
+		return domain.Facility{}, err
+	}
+	if dup {
+		return domain.Facility{}, domain.Conflict("fasilitas %s sudah terdaftar", name)
+	}
 	isActive := true
 	if in.IsActive != nil {
 		isActive = *in.IsActive
@@ -112,7 +119,18 @@ func (s *FacilityService) UpdateFacility(ctx context.Context, id string, in Faci
 	if fac.CloseTime.Minutes() <= fac.OpenTime.Minutes() {
 		return domain.Facility{}, domain.Invalid("close_time must be after open_time")
 	}
+	dup, err := s.facilities.ExistsByName(ctx, fac.Name, fac.ID)
+	if err != nil {
+		return domain.Facility{}, err
+	}
+	if dup {
+		return domain.Facility{}, domain.Conflict("fasilitas %s sudah terdaftar", fac.Name)
+	}
 	return s.facilities.Update(ctx, fac)
+}
+
+func (s *FacilityService) DeleteFacility(ctx context.Context, id string) error {
+	return s.facilities.Delete(ctx, id)
 }
 
 type SlotAvailability struct {
@@ -196,6 +214,13 @@ func (s *FacilityService) CreateBooking(ctx context.Context, p domain.Principal,
 		}
 		if in.StartTime.Minutes() < fac.OpenTime.Minutes() || in.EndTime.Minutes() > fac.CloseTime.Minutes() {
 			return domain.Invalid("booking time must be within facility operating hours (%s - %s)", fac.OpenTime, fac.CloseTime)
+		}
+		alreadyBooked, err := s.bookings.ExistsUserOverlapping(ctx, fac.ID, p.ProfileID, in.BookingDate, in.StartTime, in.EndTime)
+		if err != nil {
+			return err
+		}
+		if alreadyBooked {
+			return domain.Conflict("anda sudah memiliki booking aktif untuk fasilitas dan jam ini")
 		}
 		count, err := s.bookings.CountOverlapping(ctx, fac.ID, in.BookingDate, in.StartTime, in.EndTime)
 		if err != nil {

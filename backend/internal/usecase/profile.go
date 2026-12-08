@@ -61,6 +61,13 @@ func (s *ProfileService) CreateUnit(ctx context.Context, in UnitInput) (domain.U
 	if !in.Status.Valid() {
 		return domain.Unit{}, domain.Invalid("status must be occupied or vacant")
 	}
+	dup, err := s.units.ExistsByNumberAndTower(ctx, num, in.TowerBlock, 0)
+	if err != nil {
+		return domain.Unit{}, err
+	}
+	if dup {
+		return domain.Unit{}, domain.Conflict("unit %s di Tower %s sudah terdaftar", num, in.TowerBlock)
+	}
 	return s.units.Create(ctx, domain.Unit{
 		UnitNumber: num,
 		TowerBlock: in.TowerBlock,
@@ -96,7 +103,18 @@ func (s *ProfileService) UpdateUnit(ctx context.Context, id int, in UnitInput) (
 		}
 		existing.Status = in.Status
 	}
+	dup, err := s.units.ExistsByNumberAndTower(ctx, existing.UnitNumber, existing.TowerBlock, existing.ID)
+	if err != nil {
+		return domain.Unit{}, err
+	}
+	if dup {
+		return domain.Unit{}, domain.Conflict("unit %s di Tower %s sudah terdaftar", existing.UnitNumber, existing.TowerBlock)
+	}
 	return s.units.Update(ctx, existing)
+}
+
+func (s *ProfileService) DeleteUnit(ctx context.Context, id int) error {
+	return s.units.Delete(ctx, id)
 }
 
 func (s *ProfileService) ListProfiles(ctx context.Context, f domain.ProfileFilter, p domain.PageRequest) (domain.Page[domain.Profile], error) {
@@ -247,6 +265,13 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, id string, in Update
 		existing.ResidentType = nil
 	}
 	return s.profiles.Update(ctx, existing)
+}
+
+func (s *ProfileService) DeleteProfile(ctx context.Context, principal domain.Principal, id string) error {
+	if principal.ProfileID == id {
+		return domain.Invalid("cannot delete your own account")
+	}
+	return s.profiles.Delete(ctx, id)
 }
 
 func (s *ProfileService) ListAccessCards(ctx context.Context, principal domain.Principal, f domain.AccessCardFilter, p domain.PageRequest) (domain.Page[domain.AccessCard], error) {

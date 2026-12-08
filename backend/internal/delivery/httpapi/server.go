@@ -121,11 +121,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/units", s.route(adminOnly, s.handleCreateUnit))
 	s.mux.HandleFunc("GET /api/v1/units/{id}", s.route(adminOrResident, s.handleGetUnit))
 	s.mux.HandleFunc("PATCH /api/v1/units/{id}", s.route(adminOnly, s.handleUpdateUnit))
+	s.mux.HandleFunc("DELETE /api/v1/units/{id}", s.route(adminOnly, s.handleDeleteUnit))
 
 	s.mux.HandleFunc("GET /api/v1/profiles", s.route(adminOnly, s.handleListProfiles))
 	s.mux.HandleFunc("POST /api/v1/profiles", s.route(adminOnly, s.handleCreateProfile))
 	s.mux.HandleFunc("GET /api/v1/profiles/{id}", s.route(adminOnly, s.handleGetProfile))
 	s.mux.HandleFunc("PATCH /api/v1/profiles/{id}", s.route(adminOnly, s.handleUpdateProfile))
+	s.mux.HandleFunc("DELETE /api/v1/profiles/{id}", s.route(adminOnly, s.handleDeleteProfile))
 
 	s.mux.HandleFunc("GET /api/v1/access-cards", s.route(adminOrResident, s.handleListAccessCards))
 	s.mux.HandleFunc("POST /api/v1/access-cards", s.route(adminOnly, s.handleCreateAccessCard))
@@ -156,6 +158,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/facilities", s.route(adminOnly, s.handleCreateFacility))
 	s.mux.HandleFunc("GET /api/v1/facilities/{id}", s.route(adminOrResident, s.handleGetFacility))
 	s.mux.HandleFunc("PATCH /api/v1/facilities/{id}", s.route(adminOnly, s.handleUpdateFacility))
+	s.mux.HandleFunc("DELETE /api/v1/facilities/{id}", s.route(adminOnly, s.handleDeleteFacility))
 	s.mux.HandleFunc("GET /api/v1/facilities/{id}/availability", s.route(adminOrResident, s.handleFacilityAvailability))
 
 	s.mux.HandleFunc("GET /api/v1/facility-bookings", s.route(adminOrResident, s.handleListBookings))

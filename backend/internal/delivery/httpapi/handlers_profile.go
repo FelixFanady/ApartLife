@@ -141,6 +141,19 @@ func (s *Server) handleUpdateUnit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
+func (s *Server) handleDeleteUnit(w http.ResponseWriter, r *http.Request) {
+	id, err := pathInt(r, "id")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.profiles.DeleteUnit(r.Context(), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
 func (s *Server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
 	var f domain.ProfileFilter
 	if role := queryStrPtr(r, "role"); role != nil {
@@ -196,6 +209,14 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, pr)
+}
+
+func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {
+	if err := s.profiles.DeleteProfile(r.Context(), principalFrom(r.Context()), r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 
 func (s *Server) handleListAccessCards(w http.ResponseWriter, r *http.Request) {

@@ -99,8 +99,10 @@ type AccessCardFilter struct {
 type UnitRepository interface {
 	List(ctx context.Context, f UnitFilter, p PageRequest) (Page[Unit], error)
 	GetByID(ctx context.Context, id int) (Unit, error)
+	ExistsByNumberAndTower(ctx context.Context, unitNumber string, tower TowerBlock, excludeID int) (bool, error)
 	Create(ctx context.Context, u Unit) (Unit, error)
 	Update(ctx context.Context, u Unit) (Unit, error)
+	Delete(ctx context.Context, id int) error
 }
 
 type ProfileRepository interface {
@@ -108,6 +110,7 @@ type ProfileRepository interface {
 	GetByID(ctx context.Context, id string) (Profile, error)
 	Create(ctx context.Context, pr Profile) (Profile, error)
 	Update(ctx context.Context, pr Profile) (Profile, error)
+	Delete(ctx context.Context, id string) error
 	NextID(ctx context.Context, prefix string) (string, error)
 }
 

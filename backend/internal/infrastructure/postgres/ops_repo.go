@@ -139,6 +139,14 @@ func (r *FacilityRepo) GetByID(ctx context.Context, id string) (domain.Facility,
 	return fac, mapErr(err, "facility")
 }
 
+func (r *FacilityRepo) ExistsByName(ctx context.Context, name, excludeID string) (bool, error) {
+	var exists bool
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM facilities WHERE LOWER(name) = LOWER($1) AND id <> $2)`,
+		name, excludeID).Scan(&exists)
+	return exists, err
+}
+
 func (r *FacilityRepo) Create(ctx context.Context, fac domain.Facility) (domain.Facility, error) {
 	out, err := scanFacility(r.db.q(ctx).QueryRow(ctx,
 		`INSERT INTO facilities (id, name, max_capacity, open_time, close_time, slot_duration_minutes, is_active)
@@ -155,6 +163,14 @@ func (r *FacilityRepo) Update(ctx context.Context, fac domain.Facility) (domain.
 		 RETURNING id, name, max_capacity, open_time::text, close_time::text, slot_duration_minutes, is_active`,
 		fac.ID, fac.Name, fac.MaxCapacity, string(fac.OpenTime), string(fac.CloseTime), fac.SlotDurationMinutes, fac.IsActive))
 	return out, mapErr(err, "facility")
+}
+
+func (r *FacilityRepo) Delete(ctx context.Context, id string) error {
+	tag, err := r.db.q(ctx).Exec(ctx, `DELETE FROM facilities WHERE id = $1`, id)
+	if err != nil {
+		return mapErr(err, "facility")
+	}
+	return requireAffected(tag, "facility")
 }
 
 func (r *FacilityRepo) NextID(ctx context.Context) (string, error) {
@@ -216,6 +232,18 @@ func (r *BookingRepo) CountOverlapping(ctx context.Context, facilityID string, d
 		   AND start_time < $4::time AND end_time > $3::time`,
 		facilityID, date.Time(), string(start), string(end)).Scan(&count)
 	return count, err
+}
+
+func (r *BookingRepo) ExistsUserOverlapping(ctx context.Context, facilityID, userID string, date domain.Date, start, end domain.TimeOfDay) (bool, error) {
+	var exists bool
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT EXISTS(
+			SELECT 1 FROM facility_bookings
+			WHERE facility_id = $1 AND user_id = $2 AND booking_date = $3 AND status = 'confirmed'
+			  AND start_time < $5::time AND end_time > $4::time
+		)`,
+		facilityID, userID, date.Time(), string(start), string(end)).Scan(&exists)
+	return exists, err
 }
 
 func (r *BookingRepo) ListConfirmedByDate(ctx context.Context, facilityID string, date domain.Date) ([]domain.FacilityBooking, error) {

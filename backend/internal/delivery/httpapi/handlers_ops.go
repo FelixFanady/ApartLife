@@ -143,6 +143,14 @@ func (s *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, fac)
 }
 
+func (s *Server) handleDeleteFacility(w http.ResponseWriter, r *http.Request) {
+	if err := s.facilities.DeleteFacility(r.Context(), r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
 func (s *Server) handleFacilityAvailability(w http.ResponseWriter, r *http.Request) {
 	rawDate := strings.TrimSpace(r.URL.Query().Get("date"))
 	if rawDate == "" {

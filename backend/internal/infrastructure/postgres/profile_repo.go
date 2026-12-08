@@ -44,6 +44,16 @@ func (r *UnitRepo) GetByID(ctx context.Context, id int) (domain.Unit, error) {
 	return u, mapErr(err, "unit")
 }
 
+func (r *UnitRepo) ExistsByNumberAndTower(ctx context.Context, unitNumber string, tower domain.TowerBlock, excludeID int) (bool, error) {
+	var exists bool
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT EXISTS(
+			SELECT 1 FROM units
+			WHERE LOWER(unit_number) = LOWER($1) AND tower_block = $2 AND id <> $3
+		)`, unitNumber, string(tower), excludeID).Scan(&exists)
+	return exists, err
+}
+
 func (r *UnitRepo) Create(ctx context.Context, u domain.Unit) (domain.Unit, error) {
 	out, err := scanUnit(r.db.q(ctx).QueryRow(ctx,
 		`INSERT INTO units (unit_number, tower_block, floor, status)
@@ -60,6 +70,14 @@ func (r *UnitRepo) Update(ctx context.Context, u domain.Unit) (domain.Unit, erro
 		 RETURNING id, unit_number, tower_block, floor, status`,
 		u.ID, u.UnitNumber, string(u.TowerBlock), u.Floor, string(u.Status)))
 	return out, mapErr(err, "unit")
+}
+
+func (r *UnitRepo) Delete(ctx context.Context, id int) error {
+	tag, err := r.db.q(ctx).Exec(ctx, `DELETE FROM units WHERE id = $1`, id)
+	if err != nil {
+		return mapErr(err, "unit")
+	}
+	return requireAffected(tag, "unit")
 }
 
 type ProfileRepo struct{ db *DB }
@@ -133,6 +151,14 @@ func (r *ProfileRepo) Update(ctx context.Context, pr domain.Profile) (domain.Pro
 		 LEFT JOIN auth_credentials a ON a.profile_id = u.id`,
 		pr.ID, pr.UnitID, pr.FullName, pr.PhoneNumber, string(pr.Role), rt))
 	return out, mapErr(err, "profile")
+}
+
+func (r *ProfileRepo) Delete(ctx context.Context, id string) error {
+	tag, err := r.db.q(ctx).Exec(ctx, `DELETE FROM profiles WHERE id = $1`, id)
+	if err != nil {
+		return mapErr(err, "profile")
+	}
+	return requireAffected(tag, "profile")
 }
 
 func (r *ProfileRepo) NextID(ctx context.Context, prefix string) (string, error) {

@@ -182,8 +182,10 @@ type BookingFilter struct {
 type FacilityRepository interface {
 	List(ctx context.Context, f FacilityFilter, p PageRequest) (Page[Facility], error)
 	GetByID(ctx context.Context, id string) (Facility, error)
+	ExistsByName(ctx context.Context, name string, excludeID string) (bool, error)
 	Create(ctx context.Context, fac Facility) (Facility, error)
 	Update(ctx context.Context, fac Facility) (Facility, error)
+	Delete(ctx context.Context, id string) error
 	NextID(ctx context.Context) (string, error)
 }
 
@@ -191,6 +193,7 @@ type BookingRepository interface {
 	List(ctx context.Context, f BookingFilter, p PageRequest) (Page[FacilityBooking], error)
 	GetByID(ctx context.Context, id string) (FacilityBooking, error)
 	CountOverlapping(ctx context.Context, facilityID string, date Date, start, end TimeOfDay) (int, error)
+	ExistsUserOverlapping(ctx context.Context, facilityID, userID string, date Date, start, end TimeOfDay) (bool, error)
 	ListConfirmedByDate(ctx context.Context, facilityID string, date Date) ([]FacilityBooking, error)
 	Create(ctx context.Context, b FacilityBooking) (FacilityBooking, error)
 	Update(ctx context.Context, b FacilityBooking) (FacilityBooking, error)
