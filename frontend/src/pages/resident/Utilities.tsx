@@ -184,7 +184,7 @@ export default function Utilities() {
   }
 
   return (
-    <div className={`util ${isWater ? 'is-water' : ''}`}>
+    <div className={`util ${isWater ? 'is-water' : ''} ${isWater && latestWaterInv ? 'has-water-bill' : ''}`}>
       <div className="util-top">
         <div>
           <h1 className="h-page">Utilitas</h1>

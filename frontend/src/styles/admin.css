@@ -145,6 +145,7 @@
     right: auto;
     z-index: auto;
     max-height: calc(100vh - 116px);
+    overscroll-behavior: auto;
     transform: none;
     visibility: visible;
     border-radius: var(--r-lg);
