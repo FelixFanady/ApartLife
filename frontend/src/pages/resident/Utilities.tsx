@@ -30,7 +30,6 @@ const monthName = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { m
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 const kwhOf = (nominal: number) => Math.floor((nominal / mockTariffs.electricity.rate_per_unit) * 10) / 10
 
-/** Listrik: perkiraan dari tarif per kWh. Air: pemakaian * tarif dasar + biaya admin (sesuai utility_tariffs). */
 function costOf(r: UtilityRecord, activeTariffs = mockTariffs) {
   if (r.utility_type === 'water') {
     const t = activeTariffs.water
@@ -48,7 +47,6 @@ export default function Utilities() {
   const { data: apiRecordsWater } = useApiUtilityRecords(uid ? { unit_id: uid, utility_type: 'water' } : undefined)
   const { data: apiTokensRaw, reload: reloadTokens } = useApiTokenPurchases(uid ? { unit_id: uid } : undefined)
 
-  // Tarif dari API atau mock
   const tariffs = apiTariffsRaw && apiTariffsRaw.length > 0
     ? {
         electricity: { rate_per_unit: parseFloat(apiTariffsRaw.find((t) => t.utility_type === 'electricity_token')?.rate_per_unit ?? String(mockTariffs.electricity.rate_per_unit)), admin_fee: parseFloat(apiTariffsRaw.find((t) => t.utility_type === 'electricity_token')?.admin_fee ?? String(mockTariffs.electricity.admin_fee)) },
@@ -56,7 +54,6 @@ export default function Utilities() {
       }
     : mockTariffs
 
-  // Utility records dari API atau mock
   const apiRecordsMap: Record<UtilityType, UtilityRecord[]> = {
     electricity: apiRecordsElec && apiRecordsElec.length > 0
       ? apiRecordsElec.map((r) => ({ id: r.id, unit_id: String(r.unit_id), invoice_id: r.invoice_id ?? null, utility_type: 'electricity' as UtilityType, label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }), initial_meter: parseFloat(r.initial_meter), final_meter: parseFloat(r.final_meter), usage_total: parseFloat(r.usage_total), reading_date: r.reading_date }))
@@ -66,7 +63,6 @@ export default function Utilities() {
       : utilityRecords.water,
   }
 
-  // Token purchases dari API atau mock
   const apiTokenList: TokenPurchase[] | null = apiTokensRaw && apiTokensRaw.length > 0
     ? apiTokensRaw.map((t) => ({ id: t.id, unit_id: unit.id, invoice_id: t.invoice_id, invoice_number: t.invoice_number, nominal: parseFloat(t.nominal), token_code: t.token_code ?? null, status: t.status as TokenPurchase['status'] }))
     : null
@@ -154,7 +150,6 @@ export default function Utilities() {
         </div>
       </div>
 
-      {/* Ringkasan bulan terpilih */}
       <section className="card-hero util-hero">
         <div className="between" style={{ alignItems: 'flex-start' }}>
           <div>
@@ -189,7 +184,6 @@ export default function Utilities() {
         </div>
       </section>
 
-      {/* Pembacaan meter */}
       <section className="card util-meter">
         <div className="card-head">
           <div>
@@ -229,9 +223,8 @@ export default function Utilities() {
         </div>
       </section>
 
-      {/* Kolom kiri (desktop): grafik + riwayat meter */}
       <div className="util-main">
-        {/* Grafik */}
+
         <section className="card util-chart">
           <div className="card-head">
             <div>
@@ -251,7 +244,6 @@ export default function Utilities() {
           </div>
         </section>
 
-        {/* Riwayat pembacaan meter */}
         <section className="card util-records">
           <div className="card-head">
             <div className="h-card">Riwayat pembacaan meter</div>
@@ -313,7 +305,6 @@ export default function Utilities() {
         </section>
       </div>
 
-      {/* Kolom kanan (desktop): beli token / tagihan air + riwayat token */}
       <div className="util-aside">
         {!isWater ? (
           <section className="card util-side">
@@ -395,7 +386,6 @@ export default function Utilities() {
           )
         )}
 
-        {/* Riwayat token */}
         {!isWater && (
           <section className="util-history">
             <SectionHead title="Riwayat token" action={<span className="text-sm text-muted">{tokens.length} transaksi</span>} />

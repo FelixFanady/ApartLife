@@ -1,5 +1,3 @@
-// Komponen bersama halaman teknisi: kartu tiket dan tombol aksi cepat.
-// Gaya kartu, papan angka, dan riwayat dipakai bersama dengan halaman staf laundry.
 import type { MouseEvent } from 'react'
 import { Icon, type IconName } from './Icon'
 import { Badge } from './ui'
@@ -34,7 +32,6 @@ export function PrioBadge({ priority }: { priority: string }) {
   return <Badge tone={p.tone}>{p.label}</Badge>
 }
 
-/** "Mulai kerjakan" langsung mengubah status; "Selesaikan" membuka detail untuk mengisi catatan. */
 export function TicketAction({ ticket, onStart, onOpen, small }: { ticket: TTicket; onStart: (t: TTicket) => void; onOpen: (t: TTicket) => void; small?: boolean }) {
   if (ticket.status !== 'assigned' && ticket.status !== 'in_progress') return null
   const click = (e: MouseEvent) => {

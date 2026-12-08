@@ -5,10 +5,10 @@ export type NavItem = {
   to: string
   label: string
   icon: IconName
-  /** tampil di bottom nav mobile (maks 4) */
+
   mobile?: boolean
   section?: string
-  /** Submenu yang turun ke bawah saat di-hover / dipencet */
+
   children?: { to: string; label: string; icon: IconName }[]
 }
 

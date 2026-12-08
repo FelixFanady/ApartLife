@@ -5,10 +5,6 @@ import (
 	"time"
 )
 
-// ============================================================================
-// MODULE 4: MAINTENANCE (maintenance_tickets)
-// ============================================================================
-
 type TicketCategory string
 
 const (
@@ -118,10 +114,6 @@ type TicketRepository interface {
 	Update(ctx context.Context, t MaintenanceTicket) (MaintenanceTicket, error)
 	NextID(ctx context.Context) (string, error)
 }
-
-// ============================================================================
-// MODULE 5: PINJEM TEMPAT (facilities, facility_bookings)
-// ============================================================================
 
 type Facility struct {
 	ID                  string    `json:"id"`

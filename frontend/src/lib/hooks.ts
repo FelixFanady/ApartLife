@@ -1,8 +1,3 @@
-/**
- * React hooks yang fetch data dari backend Go.
- * Jika backend mati atau token tidak ada, kembalikan array kosong
- * sehingga halaman bisa tetap menampilkan mock data sebagai fallback.
- */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   cancelBookingApi,
@@ -39,7 +34,6 @@ import {
 
 type Status = 'idle' | 'loading' | 'ok' | 'error'
 
-// Re-export tipe yang dipakai halaman
 export type { ApiUnit, ApiProfile, ApiAccessCard, ApiTariff, ApiTicket, ApiBooking, ApiInvoice, ApiTokenPurchase, ApiUtilityRecord }
 
 function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
@@ -67,8 +61,6 @@ function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
   return { data, status, reload: run }
 }
 
-/* ---------- Invoices ---------- */
-
 export function useApiInvoices(params?: { unit_id?: number; payment_status?: string }) {
   return useFetch<ApiInvoice[]>(
     async () => {
@@ -82,8 +74,6 @@ export function useApiInvoices(params?: { unit_id?: number; payment_status?: str
 export async function apiSubmitProof(id: string, fileName: string) {
   return submitPaymentProofApi(id, fileName)
 }
-
-/* ---------- Token purchases ---------- */
 
 export function useApiTokenPurchases(params?: { unit_id?: number }) {
   return useFetch<ApiTokenPurchase[]>(
@@ -99,8 +89,6 @@ export async function apiBuyToken(nominal: number) {
   return createTokenPurchaseApi(nominal)
 }
 
-/* ---------- Utility records ---------- */
-
 export function useApiUtilityRecords(params?: { unit_id?: number; utility_type?: string }) {
   return useFetch<ApiUtilityRecord[]>(
     async () => {
@@ -110,8 +98,6 @@ export function useApiUtilityRecords(params?: { unit_id?: number; utility_type?:
     [params?.unit_id, params?.utility_type],
   )
 }
-
-/* ---------- Maintenance tickets ---------- */
 
 export function useApiTickets(params?: { unit_id?: number; status?: string }) {
   return useFetch<ApiTicket[]>(
@@ -127,8 +113,6 @@ export async function apiCreateTicket(body: Parameters<typeof createTicketApi>[0
   return createTicketApi(body)
 }
 
-/* ---------- Facilities ---------- */
-
 export function useApiFacilities() {
   return useFetch<ApiFacility[]>(async () => {
     const page = await listFacilities()
@@ -139,8 +123,6 @@ export function useApiFacilities() {
 export function useApiFacilityAvailability(facilityId: string, date: string) {
   return useFetch<ApiSlot[]>(() => getFacilityAvailability(facilityId, date), [facilityId, date])
 }
-
-/* ---------- Facility bookings ---------- */
 
 export function useApiBookings(params?: { facility_id?: string; status?: string }) {
   const { data, status, reload } = useFetch<ApiBooking[]>(
@@ -161,8 +143,6 @@ export async function apiCancelBooking(id: string) {
   return cancelBookingApi(id)
 }
 
-/* ---------- Units ---------- */
-
 export function useApiUnits(params?: { tower_block?: string; status?: string }) {
   return useFetch(
     async () => {
@@ -172,8 +152,6 @@ export function useApiUnits(params?: { tower_block?: string; status?: string }) 
     [params?.tower_block, params?.status],
   )
 }
-
-/* ---------- Profiles ---------- */
 
 export function useApiProfiles(params?: { role?: string }) {
   return useFetch(
@@ -185,8 +163,6 @@ export function useApiProfiles(params?: { role?: string }) {
   )
 }
 
-/* ---------- Access cards (admin) ---------- */
-
 export function useApiAccessCards(params?: { unit_id?: number }) {
   return useFetch(
     async () => {
@@ -197,13 +173,9 @@ export function useApiAccessCards(params?: { unit_id?: number }) {
   )
 }
 
-/* ---------- Tariffs ---------- */
-
 export function useApiTariffs() {
   return useFetch(() => listTariffs())
 }
-
-/* ---------- Utility records (admin) ---------- */
 
 export function useApiUtilityRecordsAdmin() {
   return useFetch(async () => {
@@ -212,16 +184,12 @@ export function useApiUtilityRecordsAdmin() {
   })
 }
 
-/* ---------- Token purchases (admin) ---------- */
-
 export function useApiTokenPurchasesAdmin() {
   return useFetch(async () => {
     const page = await listTokenPurchases()
     return page.items
   })
 }
-
-/* ---------- Invoices (admin) ---------- */
 
 export function useApiInvoicesAdmin(params?: { payment_status?: string }) {
   return useFetch(
@@ -232,8 +200,6 @@ export function useApiInvoicesAdmin(params?: { payment_status?: string }) {
     [params?.payment_status],
   )
 }
-
-/* ---------- Tickets (admin/tech) ---------- */
 
 export function useApiTicketsAll(params?: { status?: string }) {
   return useFetch(
@@ -252,8 +218,6 @@ export async function apiAssignTicket(id: string, assigned_technician_id: string
 export async function apiUpdateTicketStatus(id: string, status: string, resolution_notes?: string) {
   return updateTicketStatusApi(id, status, resolution_notes)
 }
-
-/* ---------- Facility bookings (admin) ---------- */
 
 export function useApiBookingsAdmin() {
   return useFetch(async () => {

@@ -135,7 +135,7 @@ type TokenPurchase struct {
 
 func IsValidTokenNominal(n Decimal) bool {
 	switch n.Hundredths() {
-	case 5000000, 10000000, 20000000, 50000000: // 50k, 100k, 200k, 500k
+	case 5000000, 10000000, 20000000, 50000000:
 		return true
 	}
 	return false

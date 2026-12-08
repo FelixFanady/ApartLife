@@ -1,5 +1,3 @@
-// Data contoh sementara sampai API backend (Go) siap.
-// Nama field mengikuti skema 10 tabel 3NF di dokumen LAPORAN ASSURANCE OF LEARNING.docx.
 import { useSyncExternalStore } from 'react'
 import type { IconName } from '@/components/Icon'
 import type { Tone } from '@/components/ui'
@@ -12,10 +10,7 @@ export const unit = {
   status: 'occupied' as const,
 }
 
-/** Tanggal "hari ini" untuk demo, supaya hitungan jatuh tempo konsisten dengan data contoh. */
 export const TODAY = '2026-11-28'
-
-/* ---------- access_cards (Modul A) ---------- */
 
 export type AccessCard = {
   id: string
@@ -30,15 +25,11 @@ export const residentAccessCards: AccessCard[] = [
   { id: 'ac2', unit_id: 'u-main', rfid_uid: '8A4C90D1', holder_name: 'Rina Santoso', authorized_floor: 12 },
 ]
 
-/* ---------- utility_tariffs (Modul B) ---------- */
-
 export const tariffs = {
   ipl: { rate_per_unit: 1_232_500, admin_fee: 17_500 },
   electricity: { rate_per_unit: 1_444.7, admin_fee: 2_500 },
   water: { rate_per_unit: 12_000, admin_fee: 2_500 },
 }
-
-/* ---------- invoices (Modul B) ---------- */
 
 export type InvoiceType = 'ipl' | 'water' | 'electricity_token'
 
@@ -166,8 +157,6 @@ export const paymentStatus: Record<string, { label: string; tone: Tone }> = {
   cancelled: { label: 'Dibatalkan', tone: 'neutral' },
 }
 
-/* ---------- utility_records & token_purchases (Modul B) ---------- */
-
 export const electricityUsage = [
   { label: 'Jun', value: 212 },
   { label: 'Jul', value: 238 },
@@ -239,8 +228,6 @@ export const utilityRecords: Record<UtilityType, UtilityRecord[]> = {
   electricity: buildRecords('electricity', 12_480, electricityUsage),
   water: buildRecords('water', 1_204, waterUsage),
 }
-
-/* ---------- facilities & facility_bookings (Modul C) ---------- */
 
 export type Facility = {
   id: string
@@ -331,8 +318,6 @@ const initialBookings: FacilityBooking[] = [
   { id: 'b2', facility_id: 'f2', booking_date: '2026-11-25', start_time: '18:00', end_time: '19:00', status: 'completed', created_at: '2026-11-23' },
 ]
 
-/* ---------- Reactive resident store (sinkron antar Dashboard, Tagihan, Utilitas, Fasilitas) ---------- */
-
 let invoicesState = initialInvoices
 let tokensState = initialTokenPurchases
 let bookingsState = initialBookings
@@ -413,8 +398,6 @@ export function cancelFacilityBooking(id: string) {
   bookingsState = bookingsState.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b))
   notify()
 }
-
-/* ---------- maintenance_tickets (Modul C) ---------- */
 
 export const tickets = [
   { id: 'm1', title: 'AC kamar utama bocor', category: 'air_conditioner', priority: 'high', status: 'in_progress', unit: 'B3-1205', technician: 'Andi Pratama' },

@@ -24,7 +24,6 @@ export default function TechTickets() {
   const mockTickets = useTickets()
   const { data: apiTicketData } = useApiTickets()
 
-  // Konversi ApiTicket → TTicket
   const apiMapped: TTicket[] | null = apiTicketData && apiTicketData.length > 0
     ? apiTicketData.map((t) => ({
         id: t.id, code: t.id.slice(0, 10).toUpperCase(),
@@ -50,7 +49,6 @@ export default function TechTickets() {
   const [toast, setToast] = useState<string | null>(null)
   const close = useCallback(() => setSelId(null), [])
 
-  // Parameter dari Dashboard cukup dipakai sekali
   useEffect(() => {
     if (params.has('open') || params.has('status')) setParams({}, { replace: true })
   }, [params, setParams])

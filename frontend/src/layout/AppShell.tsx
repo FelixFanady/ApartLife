@@ -5,7 +5,6 @@ import { roleLabel, useAuth } from '@/auth/AuthContext'
 import { applyPwaUpdate, dismissInstallBanner, triggerInstall, usePwa } from '@/pwa'
 import { navByRole, type NavItem } from './nav'
 
-/** Menu dengan submenu: di desktop turun ke bawah saat di-hover, di HP dibuka dengan dipencet. */
 function SideGroup({ item }: { item: NavItem }) {
   const { pathname } = useLocation()
   const inside = pathname.startsWith(item.to)
@@ -202,7 +201,6 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Panduan pasang PWA khusus Safari iOS */}
       {iosGuide && (
         <>
           <div className="scrim" onClick={() => setIosGuide(false)} />

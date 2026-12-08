@@ -14,7 +14,6 @@ export default function AdminMaintenance() {
   const { data: apiTickets, reload } = useApiTicketsAll()
   const { data: apiProfiles } = useApiProfiles({ role: 'technician' })
 
-  // Ambil nama teknisi dari profiles API jika ada
   const techList = apiProfiles && apiProfiles.length > 0
     ? apiProfiles.map((p) => p.full_name)
     : technicians

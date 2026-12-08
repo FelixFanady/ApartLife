@@ -1,3 +1,4 @@
 backend/.env
-*.md
+frontend/.env
+.env
 *.md

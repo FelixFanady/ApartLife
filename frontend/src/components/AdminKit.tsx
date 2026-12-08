@@ -1,4 +1,3 @@
-// Komponen bersama halaman admin: ringkasan angka, tab, tabel, dan panel detail.
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import { Toggle } from './ui'
@@ -6,8 +5,6 @@ import { EmptyState, isMobile } from './PageKit'
 import '@/styles/admin.css'
 
 export { PageHead, TextField, TextArea, Segmented, Upload, Toast, EmptyState, fmtDate, fmtLong, relDay, daysFromToday, Stepper } from './PageKit'
-
-/* ---------- Ringkasan angka ---------- */
 
 export type Kpi = { label: string; value: ReactNode; sub?: ReactNode; tone?: 'danger' | 'warning' | 'success' }
 
@@ -24,8 +21,6 @@ export function Kpis({ items }: { items: Kpi[] }) {
     </div>
   )
 }
-
-/* ---------- Tab dan pencarian ---------- */
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[] }) {
   return (
@@ -57,8 +52,6 @@ export const match = (q: string, ...fields: (string | number | undefined | null)
   const s = q.trim().toLowerCase()
   return !s || fields.some((f) => String(f ?? '').toLowerCase().includes(s))
 }
-
-/* ---------- Tabel ---------- */
 
 export type Col<T> = { label: string; render: (r: T) => ReactNode; num?: boolean }
 
@@ -139,13 +132,10 @@ export function DataTable<T extends { id: string }>({
   )
 }
 
-/* ---------- Layout dengan panel detail ---------- */
-
 export function AdminLayout({ panelOpen, children }: { panelOpen: boolean; children: ReactNode }) {
   return <div className={`adm-layout ${panelOpen ? 'has-panel' : ''}`}>{children}</div>
 }
 
-/** Panel kanan di desktop, popup dari bawah di HP. */
 export function SidePanel({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode }) {
   useEffect(() => {
     if (!open) return
@@ -179,8 +169,6 @@ export function SidePanel({ open, onClose, title, sub, children }: { open: boole
     </>
   )
 }
-
-/* ---------- Input tambahan ---------- */
 
 export function SelectField({ label, value, onChange, options, hint }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; hint?: string }) {
   return (

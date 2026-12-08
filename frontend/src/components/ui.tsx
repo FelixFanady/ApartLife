@@ -16,7 +16,6 @@ export function SectionHead({ title, action }: { title: string; action?: ReactNo
   )
 }
 
-/** Bar tersegmen seperti indikator "Charging" di referensi. */
 export function SegmentBar({ percent, segments = 10, small }: { percent: number; segments?: number; small?: boolean }) {
   const on = Math.round((percent / 100) * segments)
   return (
@@ -28,7 +27,6 @@ export function SegmentBar({ percent, segments = 10, small }: { percent: number;
   )
 }
 
-/** Grafik batang membulat dengan garis rata-rata putus-putus. */
 export function BarChart({
   data,
   highlight,
@@ -38,7 +36,7 @@ export function BarChart({
   data: { label: string; value: number }[]
   highlight?: number
   unit?: string
-  /** Kalau diisi, tiap batang bisa dipencet */
+
   onSelect?: (index: number) => void
 }) {
   const max = Math.max(...data.map((d) => d.value)) * 1.1
@@ -133,7 +131,7 @@ export function Toggle({
   on: boolean
   onChange: (v: boolean) => void
   label: string
-  /** true kalau toggle diletakkan di atas latar terang */
+
   light?: boolean
 }) {
   return (

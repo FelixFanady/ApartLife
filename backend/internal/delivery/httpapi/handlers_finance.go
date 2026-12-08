@@ -7,8 +7,6 @@ import (
 	"residence-operations/api/internal/usecase"
 )
 
-// --- Invoices ---
-
 func (s *Server) handleListInvoices(w http.ResponseWriter, r *http.Request) {
 	uid, err := queryIntPtr(r, "unit_id")
 	if err != nil {
@@ -96,8 +94,6 @@ func (s *Server) handleCancelInvoice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, inv)
 }
 
-// --- Utility Tariffs ---
-
 func (s *Server) handleListTariffs(w http.ResponseWriter, r *http.Request) {
 	list, err := s.billing.ListTariffs(r.Context())
 	if err != nil {
@@ -120,8 +116,6 @@ func (s *Server) handleUpdateTariff(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, t)
 }
-
-// --- Utility Records ---
 
 func (s *Server) handleListUtilityRecords(w http.ResponseWriter, r *http.Request) {
 	uid, err := queryIntPtr(r, "unit_id")
@@ -155,8 +149,6 @@ func (s *Server) handleCreateUtilityRecord(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusCreated, rec)
 }
-
-// --- Token Purchases ---
 
 func (s *Server) handleListTokenPurchases(w http.ResponseWriter, r *http.Request) {
 	uid, err := queryIntPtr(r, "unit_id")

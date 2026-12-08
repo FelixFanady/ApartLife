@@ -70,8 +70,6 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
 }
 
-// --- Units ---
-
 func (s *Server) handleListUnits(w http.ResponseWriter, r *http.Request) {
 	var f domain.UnitFilter
 	if tb := queryStrPtr(r, "tower_block"); tb != nil {
@@ -143,8 +141,6 @@ func (s *Server) handleUpdateUnit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
-// --- Profiles ---
-
 func (s *Server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
 	var f domain.ProfileFilter
 	if role := queryStrPtr(r, "role"); role != nil {
@@ -201,8 +197,6 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, pr)
 }
-
-// --- Access Cards ---
 
 func (s *Server) handleListAccessCards(w http.ResponseWriter, r *http.Request) {
 	uid, err := queryIntPtr(r, "unit_id")

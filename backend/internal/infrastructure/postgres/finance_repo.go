@@ -10,8 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// --- InvoiceRepo ---
-
 type InvoiceRepo struct{ db *DB }
 
 func NewInvoiceRepo(db *DB) *InvoiceRepo { return &InvoiceRepo{db: db} }
@@ -79,8 +77,6 @@ func (r *InvoiceRepo) NextIDAndNumber(ctx context.Context, now time.Time) (strin
 	return fmt.Sprintf("INV-%04d", n), fmt.Sprintf("INV/%s/%04d", now.Format("2006/01"), n), nil
 }
 
-// --- TariffRepo ---
-
 type TariffRepo struct{ db *DB }
 
 func NewTariffRepo(db *DB) *TariffRepo { return &TariffRepo{db: db} }
@@ -130,8 +126,6 @@ func (r *TariffRepo) Update(ctx context.Context, t domain.UtilityTariff) (domain
 	return out, mapErr(err, "utility_tariff")
 }
 
-// --- UtilityRecordRepo ---
-
 type UtilityRecordRepo struct{ db *DB }
 
 func NewUtilityRecordRepo(db *DB) *UtilityRecordRepo { return &UtilityRecordRepo{db: db} }
@@ -177,8 +171,6 @@ func (r *UtilityRecordRepo) NextID(ctx context.Context) (string, error) {
 	}
 	return fmt.Sprintf("LOG-%04d", n), nil
 }
-
-// --- TokenPurchaseRepo ---
 
 type TokenPurchaseRepo struct{ db *DB }
 

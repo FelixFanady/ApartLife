@@ -16,7 +16,7 @@ import '@/styles/services.css'
 
 type Slot = { start: string; end: string; off: boolean }
 
-const NOW_MIN = 15 * 60 + 55 // jam demo 15:55, slot sebelum ini hari ini sudah lewat
+const NOW_MIN = 15 * 60 + 55
 const toMin = (t: string) => {
   const [h, m] = t.split(':').map(Number)
   return h * 60 + m
@@ -41,7 +41,6 @@ const periods = [
   { label: 'Malam', from: 18 * 60, to: 24 * 60 },
 ]
 
-/** Slot yang sudah dipesan penghuni lain (data contoh, acak tapi tetap sama setiap render, ~30% terisi). */
 function takenByOthers(fid: string, date: string, start: string) {
   let h = 2166136261
   for (const c of fid + date + start) {
@@ -68,7 +67,6 @@ export default function ResidentFacilities() {
   const { data: apiBookings, reload: reloadBookings } = useApiBookings({ status: 'confirmed' })
   const mockBookings = useFacilityBookings()
 
-  // Pakai data API jika ada, fallback ke mock
   const facilities: Facility[] = useMemo(() => {
     if (apiFacilities && apiFacilities.length > 0) {
       return apiFacilities.map((f) => ({
@@ -111,7 +109,6 @@ export default function ResidentFacilities() {
     .sort((a, b) => (a.booking_date + a.start_time).localeCompare(b.booking_date + b.start_time))
   const cancelledCount = bookings.filter((b) => b.status === 'cancelled').length
 
-  // HP: form booking muncul sebagai popup dari bawah setelah kartu fasilitas dipencet
   const [sheet, setSheet] = useState(false)
   useEffect(() => {
     if (!sheet) return
@@ -153,7 +150,7 @@ export default function ResidentFacilities() {
 
       <div className="svc-grid">
         <div className="svc-col">
-          {/* Pilih fasilitas */}
+
           <section className="stack">
             <SectionHead
               title="Pilih fasilitas"
@@ -225,7 +222,6 @@ export default function ResidentFacilities() {
             </div>
           </section>
 
-          {/* Info fasilitas terpilih */}
           <section className="card fac-about">
             <div className="text-xs text-muted">Tentang fasilitas</div>
             <div className="h-card" style={{ marginBottom: 14 }}>
@@ -253,7 +249,6 @@ export default function ResidentFacilities() {
             </div>
           </section>
 
-          {/* Booking saya */}
           <section className="svc-late stack">
             <SectionHead
               title="Booking saya"
@@ -315,7 +310,6 @@ export default function ResidentFacilities() {
           </section>
         </div>
 
-        {/* Panel booking: kolom kanan di desktop, popup dari bawah di HP */}
         {sheet && <div className="scrim m-only" onClick={() => setSheet(false)} />}
         <section
           className={`card svc-side side-panel fac-sheet ${sheet ? 'open' : ''}`}

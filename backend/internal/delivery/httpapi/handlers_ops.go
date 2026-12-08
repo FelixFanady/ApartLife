@@ -8,8 +8,6 @@ import (
 	"residence-operations/api/internal/usecase"
 )
 
-// --- Maintenance Tickets ---
-
 func (s *Server) handleListTickets(w http.ResponseWriter, r *http.Request) {
 	uid, err := queryIntPtr(r, "unit_id")
 	if err != nil {
@@ -93,8 +91,6 @@ func (s *Server) handleUpdateTicketStatus(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, tk)
 }
 
-// --- Facilities ---
-
 func (s *Server) handleListFacilities(w http.ResponseWriter, r *http.Request) {
 	var f domain.FacilityFilter
 	if raw := strings.TrimSpace(r.URL.Query().Get("is_active")); raw != "" {
@@ -165,8 +161,6 @@ func (s *Server) handleFacilityAvailability(w http.ResponseWriter, r *http.Reque
 	}
 	writeJSON(w, http.StatusOK, slots)
 }
-
-// --- Facility Bookings ---
 
 func (s *Server) handleListBookings(w http.ResponseWriter, r *http.Request) {
 	var f domain.BookingFilter

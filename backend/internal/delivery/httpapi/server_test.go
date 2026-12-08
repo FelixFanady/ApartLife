@@ -10,7 +10,6 @@ func TestRoutesAndUnauthorized(t *testing.T) {
 	srv := NewServer(nil, nil, nil, nil, nil, nil, nil)
 	h := srv.Handler()
 
-	// Health check is public
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -18,7 +17,6 @@ func TestRoutesAndUnauthorized(t *testing.T) {
 		t.Fatalf("GET /healthz = %d, want 200", rec.Code)
 	}
 
-	// Protected routes across all 5 modules return 401 without bearer token
 	protected := []struct {
 		method string
 		path   string

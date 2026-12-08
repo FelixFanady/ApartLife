@@ -31,7 +31,6 @@ export default function Maintenance() {
   const { data: apiTickets, reload } = useApiTickets(session?.unitId ? { unit_id: session.unitId } : undefined)
   const mockList = useResidentTickets()
 
-  // Konversi ApiTicket → Ticket (format mock)
   const apiList: Ticket[] | null = apiTickets && apiTickets.length > 0
     ? apiTickets.map((t) => ({
         id: t.id,
@@ -55,7 +54,6 @@ export default function Maintenance() {
   const [sheet, setSheet] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  // form
   const [where, setWhere] = useState<'unit' | 'public'>('unit')
   const [cat, setCat] = useState('plumbing')
   const [title, setTitle] = useState('')
@@ -83,7 +81,7 @@ export default function Maintenance() {
       })
       reload()
     } catch {
-      // fallback ke mock jika backend mati
+
       addResidentTicket({
         category: cat,
         title: title.trim(),

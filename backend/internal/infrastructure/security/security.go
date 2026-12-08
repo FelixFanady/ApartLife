@@ -67,7 +67,6 @@ func (j *JWTIssuer) Issue(userID string) (string, time.Time, error) {
 	return defaultHeaderB64 + "." + payload + "." + j.sign(defaultHeaderB64, payload), exp, nil
 }
 
-// Verify validates HS256 JWTs issued either locally or by Supabase Auth.
 func (j *JWTIssuer) Verify(token string) (string, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {

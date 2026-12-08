@@ -33,7 +33,7 @@ func NewDB(ctx context.Context, url string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres url: %w", err)
 	}
-	// Avoid prepared-statement cache collisions behind Supabase PgBouncer transaction pooling.
+
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// --- TicketRepo ---
-
 type TicketRepo struct{ db *DB }
 
 func NewTicketRepo(db *DB) *TicketRepo { return &TicketRepo{db: db} }
@@ -88,8 +86,6 @@ func (r *TicketRepo) NextID(ctx context.Context) (string, error) {
 	return fmt.Sprintf("TCK-%04d", n), nil
 }
 
-// --- FacilityRepo ---
-
 type FacilityRepo struct{ db *DB }
 
 func NewFacilityRepo(db *DB) *FacilityRepo { return &FacilityRepo{db: db} }
@@ -147,8 +143,6 @@ func (r *FacilityRepo) NextID(ctx context.Context) (string, error) {
 	}
 	return fmt.Sprintf("FAC-%03d", n), nil
 }
-
-// --- BookingRepo ---
 
 type BookingRepo struct{ db *DB }
 

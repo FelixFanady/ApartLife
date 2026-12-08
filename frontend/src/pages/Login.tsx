@@ -6,7 +6,7 @@ import { roleLabel, useAuth, type Role } from '@/auth/AuthContext'
 const roles: Role[] = ['admin', 'resident', 'technician']
 
 const demoName: Record<Role, string> = {
-  admin: 'Sari Wulandari',
+  admin: 'Felix',
   resident: 'Budi Santoso',
   technician: 'Andi Pratama',
 }
@@ -18,7 +18,7 @@ const demoEmail: Record<Role, string> = {
 }
 
 function Towers() {
-  // Ilustrasi gedung sederhana sebagai pengganti foto
+
   const towers = [
     { x: 40, w: 120, h: 520 },
     { x: 180, w: 150, h: 640 },
@@ -67,7 +67,7 @@ export default function Login() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    // TODO: ganti dengan supabase.auth.signInWithPassword({ email, password })
+
     login({ name: demoName[role], email, role })
     navigate('/app')
   }

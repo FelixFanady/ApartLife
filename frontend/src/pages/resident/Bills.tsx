@@ -54,7 +54,6 @@ export default function Bills() {
   const { session } = useAuth()
   const { data: apiItems, reload } = useApiInvoices(session?.unitId ? { unit_id: session.unitId } : undefined)
 
-  // Konversi dari format API ke format Invoice mock (agar semua UI tetap sama)
   const apiToInvoice = (a: ReturnType<typeof apiItems extends (infer U)[] | null ? () => U : never>): Invoice => ({
     id: String(a!),
     invoice_number: '',
@@ -65,9 +64,8 @@ export default function Bills() {
     payment_status: 'unpaid',
     items: [],
   })
-  void apiToInvoice // akan dipakai di bawah
+  void apiToInvoice
 
-  // Gunakan data API jika tersedia, fallback ke mock
   const rawList = useMemo(() => {
     if (apiItems && apiItems.length > 0) {
       return apiItems.map(
@@ -85,10 +83,9 @@ export default function Bills() {
         }),
       )
     }
-    return null // pakai mock dari hook lama jika null
+    return null
   }, [apiItems])
 
-  // Fallback ke mock store jika backend tidak ada
   const mockList = useMockInvoices()
   const list: Invoice[] = rawList ?? mockList
   const [filter, setFilter] = useState<Filter>('all')
@@ -136,7 +133,7 @@ export default function Bills() {
       await apiSubmitProof(id, fileName)
       reload()
     } catch {
-      // fallback ke mock jika backend mati
+
       const { submitPaymentProof } = await import('@/data/mock')
       submitPaymentProof(id, fileName)
     }
@@ -160,7 +157,6 @@ export default function Bills() {
         </div>
       </div>
 
-      {/* Ringkasan */}
       <section className="card-hero bills-hero full">
         <div>
           <div className="text-sm text-muted">Total belum dibayar</div>
@@ -198,7 +194,6 @@ export default function Bills() {
         </div>
       </section>
 
-      {/* Daftar tagihan */}
       <div className="stack">
         <div className="chips scroll" role="group" aria-label="Filter tagihan">
           {filters.map((f) => (
@@ -255,7 +250,6 @@ export default function Bills() {
         ))}
       </div>
 
-      {/* Detail: panel kanan di desktop, bottom sheet di mobile */}
       {active && <div className="scrim m-only" onClick={() => setActive(false)} />}
       {selected && (
         <aside className={`bill-panel ${active ? 'open' : ''}`} aria-label="Detail tagihan" aria-hidden={!active}>

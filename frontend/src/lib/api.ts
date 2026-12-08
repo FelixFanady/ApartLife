@@ -1,8 +1,3 @@
-/**
- * Thin HTTP client untuk backend Go (port 8080).
- * Semua request lewat Vite proxy /api → http://127.0.0.1:8080/api
- */
-
 const TOKEN_KEY = 'hunianhub.token'
 
 export function getToken(): string | null {
@@ -51,12 +46,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       code = err.code ?? code
       message = err.message ?? message
     } catch {
-      // Abaikan jika body bukan JSON
+
     }
     throw new ApiError(res.status, code, message)
   }
 
-  // 204 No Content
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
@@ -68,10 +62,6 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),
 }
-
-/* ============================================================
-   Tipe-tipe response dari backend
-   ============================================================ */
 
 export type LoginResponse = {
   token: string
@@ -100,8 +90,6 @@ export type PageResponse<T> = {
   page_size: number
 }
 
-/* ---------- Auth ---------- */
-
 export async function loginApi(identifier: string, password: string): Promise<LoginResponse> {
   return api.post<LoginResponse>('/api/v1/auth/login', { identifier, password })
 }
@@ -113,8 +101,6 @@ export async function logoutApi(): Promise<void> {
 export async function meApi(): Promise<MeResponse> {
   return api.get<MeResponse>('/api/v1/me')
 }
-
-/* ---------- Invoices ---------- */
 
 export type ApiInvoice = {
   id: string
@@ -162,8 +148,6 @@ export function createInvoiceApi(body: {
   return api.post<ApiInvoice>('/api/v1/invoices', body)
 }
 
-/* ---------- Utility tariffs ---------- */
-
 export type ApiTariff = {
   id: string
   utility_type: string
@@ -178,8 +162,6 @@ export function listTariffs() {
 export function updateTariffApi(id: string, body: { rate_per_unit: number; admin_fee: number }) {
   return api.patch<ApiTariff>(`/api/v1/utility-tariffs/${id}`, body)
 }
-
-/* ---------- Utility records ---------- */
 
 export type ApiUtilityRecord = {
   id: string
@@ -209,8 +191,6 @@ export function createUtilityRecordApi(body: {
   return api.post<ApiUtilityRecord>('/api/v1/utility-records', body)
 }
 
-/* ---------- Token purchases ---------- */
-
 export type ApiTokenPurchase = {
   id: string
   unit_id: number
@@ -230,8 +210,6 @@ export function listTokenPurchases(params?: { unit_id?: number }) {
 export function createTokenPurchaseApi(nominal: number) {
   return api.post<{ invoice: ApiInvoice; token_purchase: ApiTokenPurchase }>('/api/v1/token-purchases', { nominal })
 }
-
-/* ---------- Maintenance tickets ---------- */
 
 export type ApiTicket = {
   id: string
@@ -283,8 +261,6 @@ export function updateTicketStatusApi(id: string, status: string, resolution_not
   return api.patch<ApiTicket>(`/api/v1/maintenance-tickets/${id}/status`, { status, resolution_notes })
 }
 
-/* ---------- Facilities ---------- */
-
 export type ApiFacility = {
   id: string
   name: string
@@ -319,8 +295,6 @@ export function updateFacilityApi(id: string, body: Partial<Omit<ApiFacility, 'i
   return api.patch<ApiFacility>(`/api/v1/facilities/${id}`, body)
 }
 
-/* ---------- Facility bookings ---------- */
-
 export type ApiBooking = {
   id: string
   facility_id: string
@@ -353,8 +327,6 @@ export function completeBookingApi(id: string) {
   return api.post<ApiBooking>(`/api/v1/facility-bookings/${id}/complete`)
 }
 
-/* ---------- Units ---------- */
-
 export type ApiUnit = {
   id: number
   unit_number: string
@@ -378,8 +350,6 @@ export function createUnitApi(body: Omit<ApiUnit, 'id'>) {
 export function updateUnitApi(id: number, body: Partial<Omit<ApiUnit, 'id'>>) {
   return api.patch<ApiUnit>(`/api/v1/units/${id}`, body)
 }
-
-/* ---------- Profiles ---------- */
 
 export type ApiProfile = {
   id: string
@@ -414,8 +384,6 @@ export function updateProfileApi(id: string, body: Partial<Omit<ApiProfile, 'id'
   return api.patch<ApiProfile>(`/api/v1/profiles/${id}`, body)
 }
 
-/* ---------- Access cards ---------- */
-
 export type ApiAccessCard = {
   id: string
   unit_id: number
@@ -441,4 +409,3 @@ export function updateAccessCardApi(id: string, body: Partial<Omit<ApiAccessCard
 export function deleteAccessCardApi(id: string) {
   return api.delete<{ deleted: boolean }>(`/api/v1/access-cards/${id}`)
 }
-

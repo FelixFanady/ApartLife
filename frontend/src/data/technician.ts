@@ -1,6 +1,3 @@
-// Data contoh untuk teknisi. Kolom mengikuti tabel maintenance_tickets di dokumen LAPORAN ASSURANCE OF LEARNING.docx
-// (title, description, category, priority, status, unit_id / lokasi, reported_by,
-// assigned_technician_id, resolution_notes, created_at, resolved_at).
 import { useSyncExternalStore } from 'react'
 
 export type TStatus = 'assigned' | 'in_progress' | 'resolved' | 'closed'
@@ -18,7 +15,7 @@ export type TTicket = {
   is_public: boolean
   reporter: string
   reporter_phone: string
-  created_at: string // ISO tanggal
+  created_at: string
   schedule_date: string | null
   schedule_time: string | null
   resolution_notes?: string
@@ -29,7 +26,6 @@ export type TTicket = {
 export const TSTEPS: TStatus[] = ['assigned', 'in_progress', 'resolved']
 export const prioRank: Record<TPriority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
 
-/** Jam demo tetap, sama seperti tanggal demo 28 Nov 2026. */
 export const NOW = '10:15'
 
 const seeded: TTicket[] = [
@@ -111,8 +107,6 @@ const seeded: TTicket[] = [
   },
 ]
 
-/* ---------- Penyimpanan bersama (Dashboard dan Tiket Saya memakai data yang sama) ---------- */
-
 let tickets = seeded
 const listeners = new Set<() => void>()
 
@@ -133,18 +127,15 @@ export function useTickets() {
 
 export const isActive = (t: TTicket) => t.status === 'assigned' || t.status === 'in_progress'
 
-/** Urutan kerja: yang sedang dikerjakan, lalu prioritas tertinggi, lalu jadwal paling awal. */
 export const byWork = (a: TTicket, b: TTicket) =>
   Number(b.status === 'in_progress') - Number(a.status === 'in_progress') ||
   prioRank[a.priority] - prioRank[b.priority] ||
   `${a.schedule_date}${a.schedule_time}`.localeCompare(`${b.schedule_date}${b.schedule_time}`)
 
-/** PATCH /api/v1/technician/maintenance-tickets/:id/status */
 export function startWork(t: TTicket) {
   updateTicket(t.id, { status: 'in_progress', history: [...t.history, { status: 'in_progress', at: `28 Nov, ${NOW}` }] })
 }
 
-/** POST /api/v1/technician/maintenance-tickets/:id/resolve */
 export function resolveTicket(t: TTicket, notes: string, time: string, checked: boolean) {
   const at = `28 Nov, ${time}`
   updateTicket(t.id, {

@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { clearToken, loginApi, logoutApi, setToken } from '@/lib/api'
 
-// Role sesuai kolom profiles.role di dokumen AoL (admin, resident, technician)
 export type Role = 'admin' | 'resident' | 'technician'
 
 export const roleLabel: Record<Role, string> = {
@@ -14,9 +13,9 @@ type Session = { name: string; email: string; role: Role; unitId?: number | null
 
 type AuthValue = {
   session: Session | null
-  /** Login via backend API. Lempar ApiError jika gagal. */
+
   loginWithApi: (identifier: string, password: string) => Promise<void>
-  /** Login langsung (demo / fallback tanpa backend). */
+
   login: (s: Session) => void
   logout: () => Promise<void>
 }
@@ -33,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const parsed = JSON.parse(raw) as Session
       if (parsed && VALID_ROLES.includes(parsed.role)) return parsed
     } catch {
-      // Abaikan sesi tersimpan yang tidak valid
+
     }
     localStorage.removeItem(KEY)
     return null
@@ -60,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await logoutApi()
     } catch {
-      // Abaikan error logout dari server
+
     } finally {
       clearToken()
       localStorage.removeItem(KEY)

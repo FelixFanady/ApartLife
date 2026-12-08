@@ -10,7 +10,6 @@ export default function AdminDashboard() {
   const { data: apiInvoices } = useApiInvoicesAdmin()
   const { data: apiTickets } = useApiTicketsAll()
 
-  // Stat dari API jika ada, fallback ke mock
   const totalUnits = apiUnits?.length ?? s.totalUnits
   const outstanding = apiInvoices?.filter((i) => i.payment_status === 'unpaid').length ?? s.outstanding
   const pendingPay = apiInvoices?.filter((i) => i.payment_status === 'pending_verification').length ?? s.pendingPayments

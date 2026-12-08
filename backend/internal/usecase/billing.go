@@ -33,8 +33,6 @@ func NewBillingService(
 	}
 }
 
-// --- Invoices ---
-
 func (s *BillingService) ListInvoices(ctx context.Context, p domain.Principal, f domain.InvoiceFilter, pr domain.PageRequest) (domain.Page[domain.Invoice], error) {
 	uid, err := scopeUnitFilter(p, f.UnitID)
 	if err != nil {
@@ -168,8 +166,6 @@ func (s *BillingService) CancelInvoice(ctx context.Context, id string) (domain.I
 	return s.invoices.Update(ctx, inv)
 }
 
-// --- Utility Tariffs ---
-
 func (s *BillingService) ListTariffs(ctx context.Context) ([]domain.UtilityTariff, error) {
 	return s.tariffs.List(ctx)
 }
@@ -198,8 +194,6 @@ func (s *BillingService) UpdateTariff(ctx context.Context, id string, in UpdateT
 	}
 	return s.tariffs.Update(ctx, t)
 }
-
-// --- Utility Records ---
 
 func (s *BillingService) ListUtilityRecords(ctx context.Context, p domain.Principal, f domain.UtilityRecordFilter, pr domain.PageRequest) (domain.Page[domain.UtilityRecord], error) {
 	uid, err := scopeUnitFilter(p, f.UnitID)
@@ -284,8 +278,6 @@ func (s *BillingService) CreateUtilityRecord(ctx context.Context, in CreateUtili
 	})
 	return out, err
 }
-
-// --- Token Purchases ---
 
 func (s *BillingService) ListTokenPurchases(ctx context.Context, p domain.Principal, f domain.TokenPurchaseFilter, pr domain.PageRequest) (domain.Page[domain.TokenPurchase], error) {
 	uid, err := scopeUnitFilter(p, f.UnitID)

@@ -97,7 +97,7 @@ export function registerPwa() {
           })
         })
         .catch(() => {
-          // Abaikan jika browser memblokir SW di mode non-HTTPS / dev tertentu
+
         })
     })
   }

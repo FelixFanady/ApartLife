@@ -72,7 +72,6 @@ type AccessCard struct {
 	AuthorizedFloor int    `json:"authorized_floor"`
 }
 
-// MaskRFID masks all but the last 4 characters of an RFID UID for non-admin callers.
 func MaskRFID(uid string) string {
 	uid = strings.TrimSpace(uid)
 	if len(uid) <= 4 {

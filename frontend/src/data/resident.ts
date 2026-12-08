@@ -1,13 +1,9 @@
-// Data contoh halaman maintenance penghuni.
-// Kolom mengikuti skema tabel maintenance_tickets di dokumen LAPORAN ASSURANCE OF LEARNING.docx.
 import { useSyncExternalStore } from 'react'
 import type { IconName } from '@/components/Icon'
 import type { Tone } from '@/components/ui'
 import { TODAY } from './mock'
 
 type Meta = { label: string; icon: IconName; tone: string }
-
-/* ---------- maintenance_tickets ---------- */
 
 export type Ticket = {
   id: string

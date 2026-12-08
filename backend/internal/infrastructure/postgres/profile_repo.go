@@ -11,8 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// --- UnitRepo ---
-
 type UnitRepo struct{ db *DB }
 
 func NewUnitRepo(db *DB) *UnitRepo { return &UnitRepo{db: db} }
@@ -63,8 +61,6 @@ func (r *UnitRepo) Update(ctx context.Context, u domain.Unit) (domain.Unit, erro
 		u.ID, u.UnitNumber, string(u.TowerBlock), u.Floor, string(u.Status)))
 	return out, mapErr(err, "unit")
 }
-
-// --- ProfileRepo ---
 
 type ProfileRepo struct{ db *DB }
 
@@ -140,8 +136,6 @@ func (r *ProfileRepo) NextID(ctx context.Context, prefix string) (string, error)
 	return fmt.Sprintf("%s-%03d", strings.ToUpper(prefix), n), nil
 }
 
-// --- AuthRepo ---
-
 type AuthRepo struct{ db *DB }
 
 func NewAuthRepo(db *DB) *AuthRepo { return &AuthRepo{db: db} }
@@ -195,8 +189,6 @@ func (r *AuthRepo) UpdatePassword(ctx context.Context, profileID, passwordHash s
 	}
 	return requireAffected(tag, "credentials")
 }
-
-// --- AccessCardRepo ---
 
 type AccessCardRepo struct{ db *DB }
 

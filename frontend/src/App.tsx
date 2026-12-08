@@ -36,7 +36,6 @@ function Home() {
   return <ComingSoon />
 }
 
-/** Alamat yang sama, isi berbeda untuk penghuni dan admin. */
 function ByRole({ resident, admin }: { resident?: ReactNode; admin?: ReactNode }) {
   const { session } = useAuth()
   if (session?.role === 'admin' && admin) return <>{admin}</>

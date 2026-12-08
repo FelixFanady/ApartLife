@@ -24,7 +24,6 @@ export default function ResidentAccessCards() {
       .catch(() => setApiCards(null))
   }, [session?.unitId])
 
-  // Konversi ApiAccessCard → format yang dipakai UI (sama dengan mock)
   const cards = apiCards && apiCards.length > 0
     ? apiCards.map((c) => ({
         id: c.id,

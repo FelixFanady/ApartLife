@@ -1,4 +1,3 @@
-// Data contoh halaman admin. Nama field mengikuti skema 10 tabel 3NF di dokumen LAPORAN ASSURANCE OF LEARNING.docx.
 import type { Tone } from '@/components/ui'
 import type { Role } from '@/auth/AuthContext'
 
@@ -13,12 +12,9 @@ const pad = (n: number, l = 2) => String(n).padStart(l, '0')
 const emailOf = (name: string) => name.toLowerCase().replace(/[^a-z ]/g, '').trim().replace(/\s+/g, '.') + '@hunianhub.id'
 const phoneOf = (i: number) => `08${12 + (i % 7)} ${pad((i * 37) % 10000, 4)} ${pad((i * 53 + 1200) % 10000, 4)}`
 
-// Sesuai dokumen AoL Bab 4.3: 5 admin dan 4 teknisi
 export const admins = ['Sari Wulandari', 'Hendra Kusuma', 'Nadia Putri', 'Bagas Saputra', 'Ratna Dewi']
 export const technicians = ['Andi Pratama', 'Dedi Setiawan', 'Wahyu Hidayat', 'Rizky Ramadhan']
 export const towers = ['B1', 'B2', 'B3'] as const
-
-/* ---------- units (Modul A) ---------- */
 
 export type AUnit = {
   id: string
@@ -53,8 +49,6 @@ export const aUnits: AUnit[] = [
     }
   }),
 ]
-
-/* ---------- profiles (Modul A) ---------- */
 
 export type AUser = {
   id: string
@@ -97,8 +91,6 @@ export const aUsers: AUser[] = [
     })),
 ]
 
-/* ---------- access_cards (Modul A) ---------- */
-
 export type ACard = {
   id: string
   unit: string
@@ -132,8 +124,6 @@ export const aCards: ACard[] = aUnits
     }
     return [main, second]
   })
-
-/* ---------- invoices (Modul B) ---------- */
 
 export type AInvoice = {
   id: string
@@ -190,8 +180,6 @@ export const collectionByMonth = [
   { label: 'Okt', value: 430 },
   { label: 'Nov', value: 393 },
 ]
-
-/* ---------- utility_tariffs, utility_records, token_purchases (Modul B) ---------- */
 
 export type ATariff = { id: string; utility_type: 'ipl' | 'water' | 'electricity_token'; rate_per_unit: number; admin_fee: number }
 export const tariffMeta: Record<ATariff['utility_type'], { label: string; per: string; note: string }> = {
@@ -281,8 +269,6 @@ export const aTokens: AToken[] = aUnits
     }
   })
 
-/* ---------- facilities + facility_bookings (Modul C) ---------- */
-
 export type AFacility = {
   id: string
   name: string
@@ -337,8 +323,6 @@ export const aBookings: ABooking[] = aUnits
       created_at: '2026-11-25',
     }
   })
-
-/* ---------- maintenance_tickets (Modul C) ---------- */
 
 export type ATicket = {
   id: string

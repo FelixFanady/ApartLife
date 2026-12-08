@@ -54,7 +54,6 @@ export default function ResidentDashboard() {
   const mockBookings = useFacilityBookings()
   const mockTickets = useResidentTickets()
 
-  // Pakai API jika ada, fallback ke mock
   const invoices = apiInvoices && apiInvoices.length > 0
     ? apiInvoices.map((i) => ({ id: i.id, invoice_type: i.invoice_type, total_amount: parseFloat(i.total_amount), due_date: i.due_date, payment_status: i.payment_status }))
     : mockInvoices
@@ -105,7 +104,7 @@ export default function ResidentDashboard() {
 
   return (
     <div className="home">
-      {/* Hero unit */}
+
       <section className="card-hero stack home-hero" style={{ gap: 18 }}>
         <div className="between">
           <div>
@@ -122,7 +121,6 @@ export default function ResidentDashboard() {
           </span>
         </div>
 
-        {/* Mobile: ringkasan tagihan di dalam hero */}
         <div className="inner-dark m-only">
           <Icon name="receipt" style={{ color: 'var(--green-200)' }} />
           <div style={{ flex: 1 }}>
@@ -134,7 +132,6 @@ export default function ResidentDashboard() {
           </Link>
         </div>
 
-        {/* Desktop: ringkasan aktivitas */}
         <div className="hero-stats d-only">
           {heroStats.map((s) => (
             <Link key={s.label} to={s.to} className="hero-stat">
@@ -150,7 +147,6 @@ export default function ResidentDashboard() {
         </div>
       </section>
 
-      {/* Desktop: rincian tagihan */}
       <section className="card home-bills d-only">
         <div className="between">
           <div className="h-card">Tagihan belum dibayar</div>
@@ -181,7 +177,6 @@ export default function ResidentDashboard() {
         </Link>
       </section>
 
-      {/* Quick actions */}
       <section className="home-qa">
         <div className="qa-grid">
           {quick.map((q) => (
@@ -195,7 +190,6 @@ export default function ResidentDashboard() {
         </div>
       </section>
 
-      {/* Kartu akses RFID (Modul A) */}
       <section className="card home-third home-col">
         <div className="card-head">
           <div>
@@ -229,7 +223,6 @@ export default function ResidentDashboard() {
         </Link>
       </section>
 
-      {/* Desktop: booking mendatang (Modul C) */}
       <section className="card home-third home-col d-only">
         <div className="card-head">
           <div>
@@ -260,7 +253,6 @@ export default function ResidentDashboard() {
         </Link>
       </section>
 
-      {/* Desktop: status maintenance (Modul C) */}
       <section className="card home-third home-col d-only">
         <div className="card-head">
           <div style={{ minWidth: 0 }}>
@@ -291,7 +283,6 @@ export default function ResidentDashboard() {
         </Link>
       </section>
 
-      {/* Mobile: dua tile ringkas */}
       <div className="grid-2 m-only">
         <Link to="/app/fasilitas">
           <StatTile
@@ -306,7 +297,6 @@ export default function ResidentDashboard() {
         </Link>
       </div>
 
-      {/* Desktop: grafik pemakaian listrik */}
       <section className="card home-usage d-only">
         <div className="card-head">
           <div>
@@ -320,7 +310,6 @@ export default function ResidentDashboard() {
         <BarChart data={electricityUsage} unit="kWh" />
       </section>
 
-      {/* Ringkasan token listrik & air (Modul B) */}
       <section className="home-packages">
         <SectionHead title="Token listrik & air" action={<Link to="/app/utilitas" className="link">Lihat semua</Link>} />
         <div className="list">

@@ -111,14 +111,12 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	// Auth & Me
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	s.mux.HandleFunc("POST /api/v1/auth/logout", s.route(anyRole, s.handleLogout))
 	s.mux.HandleFunc("GET /api/v1/me", s.route(anyRole, s.handleMe))
 	s.mux.HandleFunc("PATCH /api/v1/me", s.route(anyRole, s.handleUpdateMe))
 	s.mux.HandleFunc("POST /api/v1/me/password", s.route(anyRole, s.handleChangePassword))
 
-	// Module 1: Profile (units, profiles, access_cards)
 	s.mux.HandleFunc("GET /api/v1/units", s.route(adminOnly, s.handleListUnits))
 	s.mux.HandleFunc("POST /api/v1/units", s.route(adminOnly, s.handleCreateUnit))
 	s.mux.HandleFunc("GET /api/v1/units/{id}", s.route(adminOrResident, s.handleGetUnit))
@@ -134,7 +132,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PATCH /api/v1/access-cards/{id}", s.route(adminOnly, s.handleUpdateAccessCard))
 	s.mux.HandleFunc("DELETE /api/v1/access-cards/{id}", s.route(adminOnly, s.handleDeleteAccessCard))
 
-	// Module 2: Invoice
 	s.mux.HandleFunc("GET /api/v1/invoices", s.route(adminOrResident, s.handleListInvoices))
 	s.mux.HandleFunc("POST /api/v1/invoices", s.route(adminOnly, s.handleCreateInvoice))
 	s.mux.HandleFunc("GET /api/v1/invoices/{id}", s.route(adminOrResident, s.handleGetInvoice))
@@ -142,7 +139,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/invoices/{id}/verify", s.route(adminOnly, s.handleVerifyInvoice))
 	s.mux.HandleFunc("POST /api/v1/invoices/{id}/cancel", s.route(adminOnly, s.handleCancelInvoice))
 
-	// Module 3: Listrik & Air
 	s.mux.HandleFunc("GET /api/v1/utility-tariffs", s.route(adminOrResident, s.handleListTariffs))
 	s.mux.HandleFunc("PATCH /api/v1/utility-tariffs/{id}", s.route(adminOnly, s.handleUpdateTariff))
 	s.mux.HandleFunc("GET /api/v1/utility-records", s.route(adminOrResident, s.handleListUtilityRecords))
@@ -150,14 +146,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/token-purchases", s.route(adminOrResident, s.handleListTokenPurchases))
 	s.mux.HandleFunc("POST /api/v1/token-purchases", s.route(residentOnly, s.handleCreateTokenPurchase))
 
-	// Module 4: Maintenance
 	s.mux.HandleFunc("GET /api/v1/maintenance-tickets", s.route(anyRole, s.handleListTickets))
 	s.mux.HandleFunc("POST /api/v1/maintenance-tickets", s.route(adminOrResident, s.handleCreateTicket))
 	s.mux.HandleFunc("GET /api/v1/maintenance-tickets/{id}", s.route(anyRole, s.handleGetTicket))
 	s.mux.HandleFunc("POST /api/v1/maintenance-tickets/{id}/assign", s.route(adminOnly, s.handleAssignTicket))
 	s.mux.HandleFunc("PATCH /api/v1/maintenance-tickets/{id}/status", s.route(adminOrTech, s.handleUpdateTicketStatus))
 
-	// Module 5: Pinjem Tempat
 	s.mux.HandleFunc("GET /api/v1/facilities", s.route(adminOrResident, s.handleListFacilities))
 	s.mux.HandleFunc("POST /api/v1/facilities", s.route(adminOnly, s.handleCreateFacility))
 	s.mux.HandleFunc("GET /api/v1/facilities/{id}", s.route(adminOrResident, s.handleGetFacility))

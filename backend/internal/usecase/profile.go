@@ -32,8 +32,6 @@ func NewProfileService(
 	}
 }
 
-// --- Units ---
-
 func (s *ProfileService) ListUnits(ctx context.Context, f domain.UnitFilter, p domain.PageRequest) (domain.Page[domain.Unit], error) {
 	return s.units.List(ctx, f, p)
 }
@@ -100,8 +98,6 @@ func (s *ProfileService) UpdateUnit(ctx context.Context, id int, in UnitInput) (
 	}
 	return s.units.Update(ctx, existing)
 }
-
-// --- Profiles ---
 
 func (s *ProfileService) ListProfiles(ctx context.Context, f domain.ProfileFilter, p domain.PageRequest) (domain.Page[domain.Profile], error) {
 	return s.profiles.List(ctx, f, p)
@@ -227,8 +223,6 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, id string, in Update
 	}
 	return s.profiles.Update(ctx, existing)
 }
-
-// --- Access Cards ---
 
 func (s *ProfileService) ListAccessCards(ctx context.Context, principal domain.Principal, f domain.AccessCardFilter, p domain.PageRequest) (domain.Page[domain.AccessCard], error) {
 	uid, err := scopeUnitFilter(principal, f.UnitID)

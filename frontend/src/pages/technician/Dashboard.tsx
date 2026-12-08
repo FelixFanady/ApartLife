@@ -12,8 +12,6 @@ export default function TechDashboard() {
   const { data: apiTickets } = useApiTicketsAll()
   const mockTickets = useTickets()
 
-  // Jika backend hidup, buat TTicket minimal dari ApiTicket untuk counter dan list
-  // Field yang tidak ada di API (is_public, reporter_phone, history) diisi default
   const tickets: TTicket[] = apiTickets && apiTickets.length > 0
     ? apiTickets.map((t) => ({
         id: t.id,

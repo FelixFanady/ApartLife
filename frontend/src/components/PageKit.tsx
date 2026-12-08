@@ -1,12 +1,8 @@
-// Komponen bersama untuk halaman-halaman resident, supaya gayanya seragam
-// dengan Tagihan, Utilitas, dan Layanan.
 import { useEffect, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 import { TODAY } from '@/data/mock'
 import '@/styles/services.css'
 import '@/styles/pages.css'
-
-/* ---------- Tanggal ---------- */
 
 export const isoOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -28,8 +24,6 @@ export function nextDays(n: number) {
 
 export const isMobile = () => window.matchMedia('(max-width: 1023.98px)').matches
 
-/* ---------- Layout ---------- */
-
 export function PageHead({ title, desc, action }: { title: string; desc?: ReactNode; action?: ReactNode }) {
   return (
     <div className="svc-head">
@@ -42,7 +36,6 @@ export function PageHead({ title, desc, action }: { title: string; desc?: ReactN
   )
 }
 
-/** Form di kolom kanan (desktop) yang berubah jadi popup dari bawah layar di HP. */
 export function FormPanel({
   open,
   onClose,
@@ -94,7 +87,6 @@ export function FormPanel({
   )
 }
 
-/** Tombol pembuka form, hanya tampil di HP. */
 export function MobileAction({ label, icon = 'plus', onClick }: { label: string; icon?: IconName; onClick: () => void }) {
   return (
     <button className="btn btn-primary btn-block m-only" style={{ height: 50 }} onClick={onClick}>
@@ -127,8 +119,6 @@ export function EmptyState({ icon, title, text }: { icon: IconName; title: strin
     </div>
   )
 }
-
-/* ---------- Input ---------- */
 
 export function TextField({
   label,
@@ -214,7 +204,6 @@ export function Segmented<T extends string>({
   )
 }
 
-/** Pilihan berupa kotak ikon (mis. kategori). */
 export function TileChoice<T extends string>({
   label,
   value,
@@ -277,7 +266,7 @@ export function Stepper({
   current: number
   labels: Record<string, string>
   icons: Record<string, IconName>
-  /** true untuk dipakai di atas kartu putih */
+
   light?: boolean
 }) {
   return (
@@ -293,8 +282,6 @@ export function Stepper({
     </ol>
   )
 }
-
-/* ---------- Gambar kode QR (ilustrasi, belum bisa dipindai) ---------- */
 
 export function QrArt({ value, size = 120 }: { value: string; size?: number }) {
   const n = 21

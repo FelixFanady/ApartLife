@@ -29,7 +29,6 @@ type Filter = 'all' | AUnit['status']
 export default function AdminUnits() {
   const { data: apiUnits, reload } = useApiUnits()
 
-  // Konversi ApiUnit → AUnit (format mock), fallback ke mock jika backend mati
   const apiList: AUnit[] | null = apiUnits && apiUnits.length > 0
     ? apiUnits.map((u: ApiUnit): AUnit => ({
         id: String(u.id),
@@ -95,7 +94,7 @@ export default function AdminUnits() {
       reload()
       setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
     } catch {
-      // fallback ke local state jika backend mati
+
       setLocalList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
       setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
     }
