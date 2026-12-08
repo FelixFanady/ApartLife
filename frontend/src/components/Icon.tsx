@@ -57,6 +57,15 @@ const paths = {
   download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
   share: 'M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5',
   smartphone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01',
+  dumbbell: 'M6.5 6.5h2v11h-2zM15.5 6.5h2v11h-2zM3 9h3.5v6H3zM17.5 9H21v6h-3.5zM8.5 12h7',
+  trees: 'M12 3l-5 7h3l-4 6h12l-4-6h3zM12 16v5',
+  utensils: 'M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3c2.5 0 3.5 3 3.5 6s-1 5-3.5 5',
+  wine: 'M8 3h8l1 5a5 5 0 0 1-10 0zM12 13v8M8 21h8',
+  wifi: 'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01M2 9a14.5 14.5 0 0 1 20 0',
+  tv: 'M3 7h18v11H3zM8 21h8M12 18v3',
+  book: 'M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z',
+  waves: 'M3 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 14c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 20c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
+  music: 'M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
 } as const
 
 export type IconName = keyof typeof paths

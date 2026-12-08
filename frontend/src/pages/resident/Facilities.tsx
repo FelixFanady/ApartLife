@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
+import { Icon, type IconName } from '@/components/Icon'
 import { Badge, SectionHead } from '@/components/ui'
 import { EmptyState, PageHead } from '@/components/PageKit'
 import { useFeedback } from '@/components/Feedback'
@@ -20,6 +20,46 @@ const relDay = (iso: string) => {
 
 const [ty, tm] = TODAY.split('-').map(Number)
 const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+
+type FacTone = 'green' | 'orange' | 'blue' | 'purple' | 'teal' | 'rose'
+const facilityRules: { re: RegExp; icon: IconName; tone: FacTone }[] = [
+  { re: /aerobics|gym|fitness/i, icon: 'dumbbell', tone: 'teal' },
+  { re: /pool|swim|jaccuzi|steam|sea|water front/i, icon: 'waves', tone: 'blue' },
+  { re: /water|rain/i, icon: 'droplet', tone: 'blue' },
+  { re: /garden|park|terrace|hilltop|canopy|open space|golf/i, icon: 'trees', tone: 'green' },
+  { re: /air condition|\bac\b/i, icon: 'snow', tone: 'blue' },
+  { re: /barbeque|bbq|fire/i, icon: 'flame', tone: 'orange' },
+  { re: /\bbar\b|lounge|wine|coffee/i, icon: 'wine', tone: 'rose' },
+  { re: /cafeteria|food|restaurant|kitchen/i, icon: 'utensils', tone: 'orange' },
+  { re: /banquet|event|amphitheatre|club ?house|clubhouse|community/i, icon: 'users', tone: 'purple' },
+  { re: /cycling|jogging|strolling/i, icon: 'bike', tone: 'teal' },
+  { re: /court|tennis|badminton|squash/i, icon: 'ball', tone: 'orange' },
+  { re: /cinema|television|dth/i, icon: 'tv', tone: 'purple' },
+  { re: /dance/i, icon: 'music', tone: 'rose' },
+  { re: /library|study|conference|business/i, icon: 'book', tone: 'purple' },
+  { re: /wifi|wi-fi|internet/i, icon: 'wifi', tone: 'blue' },
+  { re: /intercom|smart home/i, icon: 'smartphone', tone: 'teal' },
+  { re: /parking|garage/i, icon: 'car', tone: 'blue' },
+  { re: /security|earth quake/i, icon: 'shield', tone: 'green' },
+  { re: /fingerprint/i, icon: 'key', tone: 'teal' },
+  { re: /laundry/i, icon: 'shirt', tone: 'purple' },
+  { re: /power|electric/i, icon: 'bolt', tone: 'orange' },
+  { re: /maintenance|waste/i, icon: 'wrench', tone: 'teal' },
+  { re: /kids|meditation|puja|vaastu/i, icon: 'heart', tone: 'rose' },
+  { re: /retail|store/i, icon: 'box', tone: 'orange' },
+  { re: /helipad|skydeck|skyline|lift/i, icon: 'pinTop', tone: 'blue' },
+  { re: /lobby|guest|mansion|villa|servant|concierge|house help|glass|marble|balcony|architectures|furnished/i, icon: 'building', tone: 'green' },
+]
+
+function facilityVisual(name: string): { icon: IconName; tone: FacTone } {
+  for (const r of facilityRules) {
+    if (r.re.test(name)) return { icon: r.icon, tone: r.tone }
+  }
+  const tones: FacTone[] = ['green', 'teal', 'blue', 'purple', 'orange', 'rose']
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0
+  return { icon: 'sparkle', tone: tones[hash % tones.length] }
+}
 
 export default function ResidentFacilities() {
   const { busy, toast, runWithLock } = useFeedback()
@@ -200,6 +240,7 @@ export default function ResidentFacilities() {
                 <div className="fac-grid">
                   {pagedFacilities.map((x) => {
                   const selected = f?.id === x.id
+                  const vis = facilityVisual(x.name)
                   return (
                     <button
                       key={x.id}
@@ -208,7 +249,7 @@ export default function ResidentFacilities() {
                       aria-pressed={selected}
                       onClick={() => pickFacility(x.id)}
                     >
-                      <div className="fac-cover tone-green">
+                      <div className={`fac-cover tone-${vis.tone}`}>
                         <span className={`fac-status ${x.is_active ? 'open' : 'closed'}`}>
                           {x.is_active ? 'Tersedia' : 'Tutup'}
                         </span>
@@ -218,7 +259,7 @@ export default function ResidentFacilities() {
                           </span>
                         )}
                         <span className="fac-cover-icon">
-                          <Icon name="sparkle" size={20} />
+                          <Icon name={vis.icon} size={22} />
                         </span>
                       </div>
                       <div className="fac-body">
@@ -289,10 +330,11 @@ export default function ResidentFacilities() {
               <div className="list">
                 {bookPager.pagedItems.map((b) => {
                   const fx = facilities.find((x) => x.id === b.facility_id)
+                  const fxVis = facilityVisual(fx?.name ?? b.facility_id)
                   const d = dateOf(b.booking_date)
                   return (
                     <article key={b.id} className="ticket">
-                      <div className="ticket-date soft-green">
+                      <div className={`ticket-date soft-${fxVis.tone}`}>
                         <span>{d.toLocaleDateString('id-ID', { weekday: 'short' })}</span>
                         <b>{d.getDate()}</b>
                         <span>{d.toLocaleDateString('id-ID', { month: 'short' })}</span>
@@ -343,9 +385,9 @@ export default function ResidentFacilities() {
               aria-modal={sheet || undefined}
             >
               <div className="sheet-grip m-only" />
-              <div className="bp-head tone-green">
+              <div className={`bp-head tone-${facilityVisual(f.name).tone}`}>
                 <span className="fac-cover-icon" style={{ width: 38, height: 38 }}>
-                  <Icon name="sparkle" size={18} />
+                  <Icon name={facilityVisual(f.name).icon} size={18} />
                 </span>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="bp-title" style={{ fontSize: 15 }}>Booking {f.name}</div>

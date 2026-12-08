@@ -432,10 +432,14 @@
 .tone-orange { background: #c4741c; color: #fff; }
 .tone-blue { background: #2e6fb5; color: #fff; }
 .tone-purple { background: #6b4bb8; color: #fff; }
+.tone-teal { background: #147a74; color: #fff; }
+.tone-rose { background: #b5455a; color: #fff; }
 .soft-green { background: var(--green-50); color: var(--green-900); border-color: var(--green-100); }
 .soft-orange { background: var(--warning-bg); color: #a25d12; border-color: #f5e0c2; }
 .soft-blue { background: var(--info-bg); color: var(--info); border-color: #d3e2f3; }
 .soft-purple { background: #f1ecfb; color: #6b4bb8; border-color: #e3daf6; }
+.soft-teal { background: #e8f5f3; color: #147a74; border-color: #c8e6e2; }
+.soft-rose { background: #fcecef; color: #b5455a; border-color: #f5cfd6; }
 
 .fac-card.on { border-color: var(--green-600); box-shadow: 0 0 0 3px var(--green-100); }
 .fac-cover {
