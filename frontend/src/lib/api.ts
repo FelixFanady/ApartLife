@@ -1,3 +1,5 @@
+import { clearApiCache, markApiCacheStale } from './cache'
+
 const TOKEN_KEY = 'hunianhub.token'
 
 export function getToken(): string | null {
@@ -45,6 +47,7 @@ function withPage(path: string, offset: number) {
 function handleUnauthorized(path: string) {
   if (path.includes('/auth/')) return // salah password saat login tidak perlu redirect
   clearToken()
+  clearApiCache()
   localStorage.removeItem('hunianhub.session')
   if (!window.location.pathname.startsWith('/login')) window.location.replace('/login?expired=1')
 }
@@ -84,6 +87,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       // ignore non-json error body
     }
     throw new ApiError(res.status, code, message)
+  }
+
+  if (method !== 'GET' && !path.includes('/auth/login') && !path.includes('/auth/logout')) {
+    markApiCacheStale()
   }
 
   if (res.status === 204) return undefined as T

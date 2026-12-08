@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { dedupedFetch, getCached } from './cache'
 import {
   cancelBookingApi,
   completeBookingApi,
@@ -47,20 +48,23 @@ export const API_ERROR_EVENT = 'hunianhub:api-error'
  */
 const waitsForUnit = (params?: object) => !!params && 'unit_id' in params && !(params as { unit_id?: number }).unit_id
 
-function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], enabled = true) {
-  const [data, setData] = useState<T | null>(null)
-  const [status, setStatus] = useState<Status>(enabled ? 'loading' : 'idle')
+function useFetch<T>(cacheKey: string, fetcher: () => Promise<T>, deps: unknown[] = [], enabled = true) {
+  const cachedInit = enabled ? getCached<T>(cacheKey) : null
+  const [data, setData] = useState<T | null>(cachedInit ? cachedInit.data : null)
+  const [status, setStatus] = useState<Status>(!enabled ? 'loading' : cachedInit ? 'ok' : 'loading')
   const [error, setError] = useState<string | null>(null)
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
+  const keyRef = useRef(cacheKey)
+  keyRef.current = cacheKey
   const reqId = useRef(0)
 
-  const run = useCallback(() => {
+  const run = useCallback((force = true, silent = false) => {
     const id = ++reqId.current
-    setStatus('loading')
+    const activeKey = keyRef.current
+    if (!silent) setStatus('loading')
     setError(null)
-    fetcherRef
-      .current()
+    dedupedFetch(activeKey, () => fetcherRef.current(), force)
       .then((d) => {
         if (id !== reqId.current) return // respons lama: abaikan supaya tidak menimpa data baru
         setData(d)
@@ -70,7 +74,7 @@ function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], enabled = 
         if (id !== reqId.current) return
         const msg = e instanceof Error ? e.message : 'Gagal memuat data'
         setError(msg)
-        setStatus('error')
+        if (!silent) setStatus('error')
         window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: msg }))
       })
   }, [])
@@ -81,19 +85,31 @@ function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], enabled = 
       setStatus('loading') // tetap tampil loading sampai unit diketahui
       return
     }
-    run()
+    const cached = getCached<T>(cacheKey)
+    if (cached) {
+      setData(cached.data)
+      setStatus('ok')
+      if (!cached.fresh) {
+        run(false, true)
+      }
+      return
+    }
+    run(false, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, enabled])
+  }, [...deps, cacheKey, enabled])
 
-  return { data, status, error, reload: run }
+  const reload = useCallback(() => run(true, false), [run])
+
+  return { data, status, error, reload }
 }
 
 export function useApiMe() {
-  return useFetch<MeResponse>(() => meApi())
+  return useFetch<MeResponse>('me', () => meApi())
 }
 
 export function useApiInvoices(params?: { unit_id?: number; payment_status?: string }) {
   return useFetch<ApiInvoice[]>(
+    `invoices:${params?.unit_id ?? ''}:${params?.payment_status ?? ''}`,
     async () => {
       const page = await listInvoices(params)
       return page.items
@@ -109,6 +125,7 @@ export async function apiSubmitProof(id: string, fileName: string) {
 
 export function useApiTokenPurchases(params?: { unit_id?: number }) {
   return useFetch<ApiTokenPurchase[]>(
+    `tokens:${params?.unit_id ?? ''}`,
     async () => {
       const page = await listTokenPurchases(params)
       return page.items
@@ -124,6 +141,7 @@ export async function apiBuyToken(nominal: number) {
 
 export function useApiUtilityRecords(params?: { unit_id?: number; utility_type?: string }) {
   return useFetch<ApiUtilityRecord[]>(
+    `utility_records:${params?.unit_id ?? ''}:${params?.utility_type ?? ''}`,
     async () => {
       const page = await listUtilityRecords(params)
       return page.items
@@ -135,6 +153,7 @@ export function useApiUtilityRecords(params?: { unit_id?: number; utility_type?:
 
 export function useApiTickets(params?: { unit_id?: number; status?: string }) {
   return useFetch<ApiTicket[]>(
+    `tickets:${params?.unit_id ?? ''}:${params?.status ?? ''}`,
     async () => {
       const page = await listTickets(params)
       return page.items
@@ -149,7 +168,7 @@ export async function apiCreateTicket(body: Parameters<typeof createTicketApi>[0
 }
 
 export function useApiFacilities() {
-  return useFetch<ApiFacility[]>(async () => {
+  return useFetch<ApiFacility[]>('facilities', async () => {
     const page = await listFacilities()
     return page.items
   })
@@ -157,13 +176,16 @@ export function useApiFacilities() {
 
 export function useApiFacilityAvailability(facilityId: string, date: string) {
   return useFetch<ApiSlot[]>(
-    () => (facilityId ? getFacilityAvailability(facilityId, date) : Promise.resolve([])),
+    `facility_avail:${facilityId}:${date}`,
+    () => getFacilityAvailability(facilityId, date),
     [facilityId, date],
+    Boolean(facilityId),
   )
 }
 
 export function useApiBookings(params?: { facility_id?: string; status?: string }) {
   const { data, status, reload } = useFetch<ApiBooking[]>(
+    `bookings:${params?.facility_id ?? ''}:${params?.status ?? ''}`,
     async () => {
       const page = await listBookings(params)
       return page.items
@@ -183,6 +205,7 @@ export async function apiCancelBooking(id: string) {
 
 export function useApiUnits(params?: { tower_block?: string; status?: string }) {
   return useFetch(
+    `units:${params?.tower_block ?? ''}:${params?.status ?? ''}`,
     async () => {
       const page = await listUnits(params)
       return page.items
@@ -193,6 +216,7 @@ export function useApiUnits(params?: { tower_block?: string; status?: string }) 
 
 export function useApiProfiles(params?: { role?: string }) {
   return useFetch(
+    `profiles:${params?.role ?? ''}`,
     async () => {
       const page = await listProfiles(params)
       return page.items
@@ -203,6 +227,7 @@ export function useApiProfiles(params?: { role?: string }) {
 
 export function useApiAccessCards(params?: { unit_id?: number }) {
   return useFetch(
+    `access_cards:${params?.unit_id ?? ''}`,
     async () => {
       const page = await listAccessCards(params)
       return page.items
@@ -213,18 +238,18 @@ export function useApiAccessCards(params?: { unit_id?: number }) {
 }
 
 export function useApiTariffs() {
-  return useFetch(() => listTariffs())
+  return useFetch('tariffs', () => listTariffs())
 }
 
 export function useApiUtilityRecordsAdmin() {
-  return useFetch(async () => {
+  return useFetch('utility_records_admin', async () => {
     const page = await listUtilityRecords()
     return page.items
   })
 }
 
 export function useApiTokenPurchasesAdmin() {
-  return useFetch(async () => {
+  return useFetch('tokens_admin', async () => {
     const page = await listTokenPurchases()
     return page.items
   })
@@ -232,6 +257,7 @@ export function useApiTokenPurchasesAdmin() {
 
 export function useApiInvoicesAdmin(params?: { payment_status?: string }) {
   return useFetch(
+    `invoices_admin:${params?.payment_status ?? ''}`,
     async () => {
       const page = await listInvoices(params)
       return page.items
@@ -242,6 +268,7 @@ export function useApiInvoicesAdmin(params?: { payment_status?: string }) {
 
 export function useApiTicketsAll(params?: { status?: string }) {
   return useFetch(
+    `tickets_all:${params?.status ?? ''}`,
     async () => {
       const page = await listTickets(params)
       return page.items
@@ -259,7 +286,7 @@ export async function apiUpdateTicketStatus(id: string, status: string, resoluti
 }
 
 export function useApiBookingsAdmin() {
-  return useFetch(async () => {
+  return useFetch('bookings_admin', async () => {
     const page = await listBookings()
     return page.items
   })

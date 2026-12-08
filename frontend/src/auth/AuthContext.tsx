@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { clearToken, loginApi, logoutApi, setToken } from '@/lib/api'
+import { clearApiCache } from '@/lib/cache'
 
 export type Role = 'admin' | 'resident' | 'technician'
 
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithApi = async (identifier: string, password: string) => {
     const res = await loginApi(identifier.trim(), password)
+    clearApiCache()
     setToken(res.access_token)
     saveSession({
       id: res.profile.id,
@@ -76,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // ignore server logout errors
     } finally {
       clearToken()
+      clearApiCache()
       localStorage.removeItem(KEY)
       setSession(null)
     }
