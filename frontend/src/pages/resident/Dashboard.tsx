@@ -45,7 +45,7 @@ export default function ResidentDashboard() {
   const { data: apiInvoices } = useApiInvoices(uid ? { unit_id: uid } : undefined)
   const { data: apiTokens } = useApiTokenPurchases(uid ? { unit_id: uid } : undefined)
   const { data: apiBookings } = useApiBookings({ status: 'confirmed' })
-  const { data: apiTickets } = useApiTickets(uid ? { unit_id: uid } : undefined)
+  const { data: apiTickets } = useApiTickets()
   const { data: apiFacilities } = useApiFacilities()
   const { data: apiElec } = useApiUtilityRecords(uid ? { unit_id: uid, utility_type: 'electricity' } : undefined)
   const { data: apiWater } = useApiUtilityRecords(uid ? { unit_id: uid, utility_type: 'water' } : undefined)
@@ -211,7 +211,13 @@ export default function ResidentDashboard() {
                 <div className="row-title">{activeTicket.title}</div>
                 <div className="text-xs text-muted">{activeTicket.location ?? (unit ? `Unit ${unit.unit_number}` : '-')}</div>
               </div>
-              <Stepper steps={ticketSteps} current={Math.max(0, ticketSteps.indexOf(activeTicket.status))} labels={ticketStepLabels} icons={ticketStepIcons} light />
+              <Stepper
+                steps={ticketSteps}
+                current={activeTicket.status === 'closed' ? ticketSteps.length : Math.max(0, ticketSteps.indexOf(activeTicket.status))}
+                labels={ticketStepLabels}
+                icons={ticketStepIcons}
+                light
+              />
             </>
           ) : (
             <div className="text-sm text-muted">Tidak ada tiket maintenance aktif.</div>

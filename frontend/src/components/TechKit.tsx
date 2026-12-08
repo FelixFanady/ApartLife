@@ -67,12 +67,14 @@ export function TicketCard({
   selected,
   busy,
   onOpen,
+  onFocus,
   onStart,
 }: {
   ticket: ApiTicket
   selected?: boolean
   busy?: boolean
   onOpen: (t: ApiTicket) => void
+  onFocus?: (t: ApiTicket) => void
   onStart: (t: ApiTicket) => void
 }) {
   const st = ticketStatus[t.status] ?? { label: t.status, tone: 'neutral' as const }
@@ -93,13 +95,18 @@ export function TicketCard({
         </div>
         <PrioBadge priority={t.priority} />
       </div>
+      {t.description && (
+        <div className="text-xs text-muted tk-note" style={{ overflowWrap: 'anywhere' }}>
+          {t.description}
+        </div>
+      )}
       <div className="lq-card-meta">
         <span>{t.created_at.slice(0, 10)}</span>
         <Badge tone={st.tone}>{st.label}</Badge>
       </div>
       <div className="lq-card-foot">
         <span className="text-xs text-muted">{t.id}</span>
-        <TicketAction ticket={t} busy={busy} onStart={onStart} onOpen={onOpen} small />
+        <TicketAction ticket={t} busy={busy} onStart={onStart} onOpen={onFocus ?? onOpen} small />
       </div>
     </article>
   )

@@ -45,7 +45,6 @@ export default function AdminMaintenance() {
       try {
         await apiAssignTicket(sel.id, techId)
         reload()
-        setTechId('')
         toast('Teknisi berhasil ditugaskan.', 'success')
       } catch (err) {
         toast(err instanceof Error ? err.message : 'Gagal menugaskan teknisi.', 'error')
@@ -123,6 +122,25 @@ export default function AdminMaintenance() {
         <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.id} · ${fmtDate(sel.created_at.slice(0, 10))}` : undefined}>
           {sel && (
             <div className="stack">
+              {(sel.status === 'open' || sel.status === 'assigned') && (
+                <Section title="Tugaskan teknisi">
+                  <div className="field">
+                    <span className="field-label">Pilih teknisi</span>
+                    <Select
+                      value={techId}
+                      onChange={setTechId}
+                      placeholder="Pilih teknisi..."
+                      options={technicians.map((t) => ({ value: t.id, label: t.full_name }))}
+                    />
+                  </div>
+                  <Actions>
+                    <button className="btn btn-primary btn-block" disabled={busy || !techId} onClick={() => void assign()}>
+                      {busy ? 'Menugaskan...' : 'Simpan penugasan'}
+                    </button>
+                  </Actions>
+                </Section>
+              )}
+
               <Section title="Detail laporan">
                 <div className="quote">{sel.description}</div>
                 <KV
@@ -142,25 +160,6 @@ export default function AdminMaintenance() {
                   />
                 )}
               </Section>
-
-              {(sel.status === 'open' || sel.status === 'assigned') && (
-                <Section title="Tugaskan teknisi">
-                  <div className="field">
-                    <span className="field-label">Pilih teknisi</span>
-                    <Select
-                      value={techId}
-                      onChange={setTechId}
-                      placeholder="Pilih teknisi..."
-                      options={technicians.map((t) => ({ value: t.id, label: t.full_name }))}
-                    />
-                  </div>
-                  <Actions>
-                    <button className="btn btn-primary btn-block" disabled={busy || !techId} onClick={() => void assign()}>
-                      {busy ? 'Menugaskan...' : 'Simpan penugasan'}
-                    </button>
-                  </Actions>
-                </Section>
-              )}
 
               {sel.resolution_notes && (
                 <Section title="Catatan teknisi">

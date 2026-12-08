@@ -32,7 +32,7 @@ export default function Maintenance() {
   const { busy, toast, runWithLock } = useFeedback()
   const { data: me } = useApiMe()
   const unitLabel = me?.unit ? `Unit ${me.unit.unit_number}` : 'Unit saya'
-  const { data: apiTickets, status: loadStatus, reload } = useApiTickets(session?.unitId ? { unit_id: session.unitId } : undefined)
+  const { data: apiTickets, status: loadStatus, reload } = useApiTickets()
 
   const list = apiTickets ?? []
   const [filter, setFilter] = useState<Filter>('all')
@@ -170,8 +170,19 @@ export default function Maintenance() {
                       </button>
                       {open && (
                         <div className="item-body">
-                          <div className="quote">{t.description}</div>
+                          <Stepper
+                            steps={steps}
+                            current={t.status === 'closed' ? steps.length : Math.max(0, steps.indexOf(t.status))}
+                            labels={stepLabels}
+                            icons={stepIcons}
+                            light
+                          />
+                          <div className="quote" style={{ overflowWrap: 'anywhere' }}>{t.description}</div>
                           <dl className="kv small">
+                            <div>
+                              <dt>Lokasi</dt>
+                              <dd>{t.location ?? unitLabel}</dd>
+                            </div>
                             <div>
                               <dt>Kategori</dt>
                               <dd>{c.label}</dd>
@@ -180,10 +191,14 @@ export default function Maintenance() {
                               <dt>Teknisi</dt>
                               <dd>{t.technician_name ?? 'Menunggu penugasan'}</dd>
                             </div>
+                            <div>
+                              <dt>Dilaporkan</dt>
+                              <dd>{new Date(t.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd>
+                            </div>
                             {t.resolved_at && (
                               <div>
-                                <dt>Waktu selesai</dt>
-                                <dd>{t.resolved_at.slice(0, 10)}</dd>
+                                <dt>Selesai pada</dt>
+                                <dd>{new Date(t.resolved_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd>
                               </div>
                             )}
                             {t.photo_url && (
@@ -204,7 +219,7 @@ export default function Maintenance() {
                             )}
                           </dl>
                           {t.resolution_notes && (
-                            <div className="quote good">
+                            <div className="quote good" style={{ overflowWrap: 'anywhere' }}>
                               <b>Catatan teknisi:</b> {t.resolution_notes}
                             </div>
                           )}

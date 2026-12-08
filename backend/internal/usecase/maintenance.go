@@ -28,6 +28,7 @@ func NewMaintenanceService(
 func (s *MaintenanceService) ListTickets(ctx context.Context, p domain.Principal, f domain.TicketFilter, pr domain.PageRequest) (domain.Page[domain.MaintenanceTicket], error) {
 	switch p.Role {
 	case domain.RoleResident:
+		f.UnitID = nil
 		f.ResidentProfileID = &p.ProfileID
 		f.ResidentUnitID = p.UnitID
 	case domain.RoleTechnician:

@@ -76,8 +76,8 @@ type MaintenanceTicket struct {
 }
 
 func (t MaintenanceTicket) CanAssign() error {
-	if t.Status != TicketOpen {
-		return InvalidState("only open tickets can be assigned")
+	if t.Status != TicketOpen && t.Status != TicketAssigned {
+		return InvalidState("only open or assigned tickets can be assigned")
 	}
 	return nil
 }

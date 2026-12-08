@@ -9,6 +9,21 @@
 .tk-when { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .tk-card.urgent { border-color: #f2c9c6; }
 .tk-card.urgent.sel { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
+.tk-card .lq-card-top { align-items: center; gap: 12px; color: var(--ink); }
+.tk-card .lq-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.tk-card .lq-card-foot { padding-top: 2px; }
+@media (min-width: 1440px) {
+  .adm-layout.has-panel .tk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* Kotak jadwal di kartu hijau */
 .tk-slot b { font-size: 22px; letter-spacing: 0; }
