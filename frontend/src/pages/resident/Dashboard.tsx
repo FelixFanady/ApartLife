@@ -233,11 +233,11 @@ export default function ResidentDashboard() {
               </Link>
             }
           />
-          {invoices.length === 0 ? (
-            <div className="text-sm text-muted">Belum ada tagihan.</div>
+          {unpaid.length === 0 ? (
+            <div className="text-sm text-muted">Tidak ada tagihan yang belum dibayar.</div>
           ) : (
             <div className="list">
-              {invoices.slice(0, 3).map((inv) => (
+              {unpaid.slice(0, 3).map((inv) => (
                 <Link key={inv.id} to="/app/tagihan">
                   <ListRow
                     icon={invoiceIcon[inv.invoice_type] ?? 'receipt'}
