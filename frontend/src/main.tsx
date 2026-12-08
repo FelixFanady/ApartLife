@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider } from '@/auth/AuthContext'
+import { FeedbackProvider } from '@/components/Feedback'
 import { registerPwa } from './pwa'
 import App from './App'
 import './styles/global.css'
@@ -13,9 +14,11 @@ registerPwa()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <FeedbackProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </FeedbackProvider>
     </BrowserRouter>
   </StrictMode>,
 )

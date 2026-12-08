@@ -1,50 +1,85 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { Badge } from '@/components/ui'
 import { roleLabel, useAuth } from '@/auth/AuthContext'
-import { TextField, Toast } from '@/components/PageKit'
-import { residentAccessCards, unit } from '@/data/mock'
+import { TextField } from '@/components/PageKit'
+import { useFeedback } from '@/components/Feedback'
+import { changePasswordApi, updateMeApi } from '@/lib/api'
+import { useApiMe } from '@/lib/hooks'
 import { triggerInstall, usePwa } from '@/pwa'
 
 export default function Profile() {
-  const { session, login, logout } = useAuth()
+  const { session, updateSession, logout } = useAuth()
+  const { busy, toast, runWithLock } = useFeedback()
+  const { data: me, reload: reloadMe } = useApiMe()
   const pwa = usePwa()
+
   const [editing, setEditing] = useState(false)
   const [changingPw, setChangingPw] = useState(false)
   const [showPwaInfo, setShowPwaInfo] = useState(false)
   const [name, setName] = useState(session?.name ?? '')
-  const [phone, setPhone] = useState('0812 3456 7890')
+  const [phone, setPhone] = useState(session?.phoneNumber ?? '')
   const [oldPw, setOldPw] = useState('')
   const [newPw, setNewPw] = useState('')
-  const [toast, setToast] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (me?.profile) {
+      setName(me.profile.full_name)
+      setPhone(me.profile.phone_number)
+    }
+  }, [me])
 
   if (!session) return null
-  const initials = session.name
+
+  const displayName = me?.profile?.full_name ?? session.name
+  const displayPhone = me?.profile?.phone_number ?? session.phoneNumber ?? '-'
+  const unit = me?.unit
+  const cards = me?.access_cards ?? []
+
+  const initials = displayName
     .split(' ')
     .map((w) => w[0])
     .slice(0, 2)
     .join('')
 
-  const saveProfile = () => {
+  const saveProfile = async () => {
     if (name.trim().length < 3) return
-    login({ ...session, name: name.trim() })
-    setEditing(false)
-    setToast('Profil berhasil diperbarui.')
+    await runWithLock(async () => {
+      try {
+        const updated = await updateMeApi({
+          full_name: name.trim(),
+          phone_number: phone.trim() || undefined,
+        })
+        updateSession({ name: updated.full_name, phoneNumber: updated.phone_number })
+        reloadMe()
+        setEditing(false)
+        toast('Profil berhasil diperbarui.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal memperbarui profil.', 'error')
+      }
+    }, 'Menyimpan profil...')
   }
 
-  const savePw = () => {
-    if (oldPw.length < 4 || newPw.length < 6) return
-    setOldPw('')
-    setNewPw('')
-    setChangingPw(false)
-    setToast('Password berhasil diperbarui.')
+  const savePw = async () => {
+    if (oldPw.length < 4 || newPw.length < 8) return
+    await runWithLock(async () => {
+      try {
+        await changePasswordApi({ current_password: oldPw, new_password: newPw })
+        setOldPw('')
+        setNewPw('')
+        setChangingPw(false)
+        toast('Password berhasil diperbarui.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal mengganti password.', 'error')
+      }
+    }, 'Memperbarui password...')
   }
 
   const installApp = async () => {
     if (pwa.canInstall) {
       const outcome = await triggerInstall()
-      if (outcome === 'accepted') setToast('HunianHub terpasang di layar utama.')
+      if (outcome === 'accepted') toast('HunianHub terpasang di layar utama.', 'success')
       return
     }
     setShowPwaInfo((v) => !v)
@@ -61,12 +96,14 @@ export default function Profile() {
           </span>
           <div style={{ minWidth: 0 }}>
             <div className="h-card" style={{ fontSize: 18 }}>
-              {session.name}
+              {displayName}
             </div>
             <div className="text-sm text-muted">{session.email}</div>
             <div className="row-flex" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-pill info">{roleLabel[session.role]}</span>
-              {session.role === 'resident' && <span className="badge badge-pill success">Unit {unit.unit_number} · Owner</span>}
+              {session.role === 'resident' && unit && (
+                <span className="badge badge-pill success">Unit {unit.unit_number}</span>
+              )}
             </div>
           </div>
         </section>
@@ -76,40 +113,38 @@ export default function Profile() {
             <dl className="kv">
               <div>
                 <dt>Unit</dt>
-                <dd>{unit.unit_number}</dd>
+                <dd>{unit?.unit_number ?? '-'}</dd>
               </div>
               <div>
                 <dt>Tower</dt>
-                <dd>Tower {unit.tower_block}</dd>
+                <dd>{unit ? `Tower ${unit.tower_block}` : '-'}</dd>
               </div>
               <div>
                 <dt>Lantai</dt>
-                <dd>{unit.floor}</dd>
+                <dd>{unit?.floor ?? '-'}</dd>
               </div>
               <div>
                 <dt>Jenis penghuni</dt>
-                <dd>Pemilik (owner)</dd>
+                <dd>{me?.profile?.resident_type ?? '-'}</dd>
               </div>
               <div>
                 <dt>Telepon</dt>
-                <dd>{phone}</dd>
+                <dd>{displayPhone}</dd>
               </div>
               <div>
                 <dt>Kartu akses RFID</dt>
-                <dd>{residentAccessCards.length} kartu aktif</dd>
+                <dd>{cards.length} kartu aktif</dd>
               </div>
             </dl>
           </section>
         )}
 
-        <button className="btn btn-ghost btn-block d-only" style={{ color: 'var(--danger)' }} onClick={logout}>
+        <button className="btn btn-ghost btn-block d-only" style={{ color: 'var(--danger)' }} onClick={logout} disabled={busy}>
           <Icon name="logout" size={18} /> Keluar
         </button>
       </div>
 
       <div className="profile-menu stack">
-        <Toast text={toast} onClose={() => setToast(null)} />
-
         <section className="card" style={{ padding: 6 }}>
           <button
             className="row"
@@ -198,13 +233,13 @@ export default function Profile() {
         {editing && (
           <section className="card stack">
             <div className="h-card">Edit profil</div>
-            <TextField label="Nama lengkap" icon="user" value={name} onChange={setName} maxLength={150} />
-            <TextField label="Nomor telepon" icon="phone" type="tel" value={phone} onChange={setPhone} maxLength={20} />
+            <TextField label="Nama lengkap" icon="user" value={name} onChange={setName} maxLength={120} />
+            <TextField label="Nomor telepon" icon="phone" type="tel" value={phone} onChange={setPhone} maxLength={30} />
             <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)} disabled={busy}>
                 Batal
               </button>
-              <button className="btn btn-primary btn-sm" disabled={name.trim().length < 3} onClick={saveProfile}>
+              <button className="btn btn-primary btn-sm" disabled={busy || name.trim().length < 3} onClick={() => void saveProfile()}>
                 Simpan
               </button>
             </div>
@@ -215,12 +250,12 @@ export default function Profile() {
           <section className="card stack">
             <div className="h-card">Ganti password</div>
             <TextField label="Password saat ini" icon="lock" type="password" value={oldPw} onChange={setOldPw} />
-            <TextField label="Password baru" icon="lock" type="password" value={newPw} onChange={setNewPw} hint="Minimal 6 karakter." />
+            <TextField label="Password baru" icon="lock" type="password" value={newPw} onChange={setNewPw} hint="Minimal 8 karakter." />
             <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn btn-ghost btn-sm" onClick={() => setChangingPw(false)}>
+              <button className="btn btn-ghost btn-sm" onClick={() => setChangingPw(false)} disabled={busy}>
                 Batal
               </button>
-              <button className="btn btn-primary btn-sm" disabled={oldPw.length < 4 || newPw.length < 6} onClick={savePw}>
+              <button className="btn btn-primary btn-sm" disabled={busy || oldPw.length < 4 || newPw.length < 8} onClick={() => void savePw()}>
                 Simpan password
               </button>
             </div>
@@ -228,7 +263,7 @@ export default function Profile() {
         )}
       </div>
 
-      <button className="btn btn-ghost btn-block m-only" style={{ color: 'var(--danger)' }} onClick={logout}>
+      <button className="btn btn-ghost btn-block m-only" style={{ color: 'var(--danger)' }} onClick={logout} disabled={busy}>
         <Icon name="logout" size={18} /> Keluar
       </button>
     </div>

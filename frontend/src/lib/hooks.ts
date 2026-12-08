@@ -16,9 +16,11 @@ import {
   listProfiles,
   listAccessCards,
   listTariffs,
+  meApi,
   submitPaymentProofApi,
   assignTicketApi,
   updateTicketStatusApi,
+  type MeResponse,
   type ApiBooking,
   type ApiFacility,
   type ApiInvoice,
@@ -59,6 +61,10 @@ function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
   }, deps)
 
   return { data, status, reload: run }
+}
+
+export function useApiMe() {
+  return useFetch<MeResponse>(() => meApi())
 }
 
 export function useApiInvoices(params?: { unit_id?: number; payment_status?: string }) {

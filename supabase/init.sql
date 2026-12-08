@@ -135,22 +135,8 @@ INSERT INTO utility_tariffs (id, utility_type, rate_per_unit, admin_fee) VALUES
     ('TRF-003', 'ipl',              15000.00, 5000.00)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO units (id, unit_number, tower_block, floor, status) VALUES
-    (1, 'B1-0802', 'B1', 8,  'occupied'),
-    (2, 'B2-1204', 'B2', 12, 'occupied'),
-    (3, 'B3-0501', 'B3', 5,  'vacant')
-ON CONFLICT (unit_number) DO NOTHING;
-
-SELECT setval(pg_get_serial_sequence('units', 'id'), COALESCE((SELECT MAX(id) FROM units), 1));
-
 INSERT INTO profiles (id, unit_id, full_name, phone_number, role, resident_type) VALUES
     ('c8b43ec4-dc8c-47ae-9e96-dc86d924be2b', NULL, 'Felix',          '081200000001', 'admin',      NULL),
     ('e4d213a0-2dbf-461c-ac9c-998e45853022', 1,    'Budi Santoso',   '081200000002', 'resident',   'Deposit + Monthly Rent'),
     ('99165de4-59bf-4445-8736-794449bf2e76', NULL, 'Andi Pratama',   '081200000003', 'technician', NULL)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO facilities (id, name, max_capacity, open_time, close_time, slot_duration_minutes, is_active) VALUES
-    ('FAC-001', 'Ruang Serbaguna',    30, '08:00', '22:00', 120, TRUE),
-    ('FAC-002', 'Lapangan Badminton',  4, '06:00', '22:00',  60, TRUE),
-    ('FAC-003', 'Coworking Lounge',   16, '07:00', '23:00',  60, TRUE)
 ON CONFLICT (id) DO NOTHING;

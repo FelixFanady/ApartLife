@@ -11,48 +11,32 @@ import {
   TextArea,
   TextField,
   TileChoice,
-  Toast,
   Upload,
 } from '@/components/PageKit'
-import { ticketStatus, unit } from '@/data/mock'
-import { addResidentTicket, priorityInfo, ticketCategory, useResidentTickets, type Ticket } from '@/data/resident'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonCards } from '@/components/Skeleton'
+import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
-import { useApiTickets, apiCreateTicket } from '@/lib/hooks'
+import { apiCreateTicket, useApiMe, useApiTickets, type ApiTicket } from '@/lib/hooks'
 
 const steps = ['open', 'assigned', 'in_progress', 'resolved', 'closed']
 const stepIcons: Record<string, IconName> = { open: 'receipt', assigned: 'user', in_progress: 'wrench', resolved: 'check', closed: 'sparkle' }
 const stepLabels: Record<string, string> = { open: 'Dilaporkan', assigned: 'Ditugaskan', in_progress: 'Dikerjakan', resolved: 'Selesai', closed: 'Ditutup' }
-const isActive = (t: Ticket) => ['open', 'assigned', 'in_progress'].includes(t.status)
+const isActive = (t: ApiTicket) => ['open', 'assigned', 'in_progress'].includes(t.status)
 
 type Filter = 'all' | 'active' | 'done'
 
 export default function Maintenance() {
   const { session } = useAuth()
-  const { data: apiTickets, reload } = useApiTickets(session?.unitId ? { unit_id: session.unitId } : undefined)
-  const mockList = useResidentTickets()
+  const { busy, toast, runWithLock } = useFeedback()
+  const { data: me } = useApiMe()
+  const unitLabel = me?.unit ? `Unit ${me.unit.unit_number}` : 'Unit saya'
+  const { data: apiTickets, status: loadStatus, reload } = useApiTickets(session?.unitId ? { unit_id: session.unitId } : undefined)
 
-  const apiList: Ticket[] | null = apiTickets && apiTickets.length > 0
-    ? apiTickets.map((t) => ({
-        id: t.id,
-        category: t.category,
-        title: t.title,
-        description: t.description,
-        priority: t.priority,
-        status: t.status,
-        created_at: t.created_at.slice(0, 10),
-        resolved_at: t.resolved_at ?? undefined,
-        location: t.location ?? `Unit ${unit.unit_number}`,
-        technician: t.technician_name ?? undefined,
-        resolution_notes: t.resolution_notes ?? undefined,
-        photo_url: t.photo_url ?? undefined,
-      }))
-    : null
-
-  const list = apiList ?? mockList
+  const list = apiTickets ?? []
   const [filter, setFilter] = useState<Filter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
 
   const [where, setWhere] = useState<'unit' | 'public'>('unit')
   const [cat, setCat] = useState('plumbing')
@@ -68,65 +52,63 @@ export default function Maintenance() {
   const counts = { all: list.length, active: list.filter(isActive).length, done: list.filter((t) => !isActive(t)).length }
   const canSubmit = title.trim().length >= 4 && desc.trim().length >= 10
 
+  if (loadStatus === 'loading' && !apiTickets) return <SkeletonCards count={3} />
+
   const submit = async () => {
     if (!canSubmit) return
-    try {
-      await apiCreateTicket({
-        title: title.trim(),
-        description: desc.trim(),
-        category: cat,
-        priority: prio,
-        location: where === 'unit' ? `Unit ${unit.unit_number}` : 'Area publik',
-        photo_url: photo?.name,
-      })
-      reload()
-    } catch {
-
-      addResidentTicket({
-        category: cat,
-        title: title.trim(),
-        description: desc.trim(),
-        priority: prio,
-        location: where === 'unit' ? `Unit ${unit.unit_number}` : 'Area publik',
-        photo_url: photo?.name,
-      })
-    }
-    setTitle('')
-    setDesc('')
-    setPhoto(null)
-    setPrio('medium')
-    setSheet(false)
-    setToast(`Laporan "${title.trim()}" terkirim. Admin akan menugaskan teknisi.`)
+    await runWithLock(async () => {
+      try {
+        const submittedTitle = title.trim()
+        await apiCreateTicket({
+          title: submittedTitle,
+          description: desc.trim(),
+          category: cat,
+          priority: prio,
+          location: where === 'unit' ? unitLabel : 'Area publik',
+          photo_url: photo?.name,
+        })
+        reload()
+        setTitle('')
+        setDesc('')
+        setPhoto(null)
+        setPrio('medium')
+        setSheet(false)
+        toast(`Laporan "${submittedTitle}" terkirim. Admin akan menugaskan teknisi.`, 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal mengirim laporan.', 'error')
+      }
+    }, 'Mengirim laporan...')
   }
 
   return (
     <div className="svc">
-      <PageHead title="Maintenance" desc={`Laporan kerusakan unit ${unit.unit_number} dan area umum`} />
+      <PageHead title="Maintenance" desc={`Laporan kerusakan ${unitLabel} dan area umum`} />
 
       {active ? (
         <section className="card-hero svc-hero laundry-hero">
           <div className="stack" style={{ gap: 18 }}>
             <div>
               <div className="text-sm text-muted">
-                Tiket aktif · {active.created_at} · {active.location}
+                Tiket aktif · {active.created_at.slice(0, 10)} · {active.location ?? unitLabel}
               </div>
               <div className="laundry-title">{active.title}</div>
             </div>
             <Stepper steps={steps} current={activeIdx} labels={stepLabels} icons={stepIcons} />
             <div className="svc-facts">
               <span className="svc-fact">
-                <Icon name={ticketCategory[active.category].icon} size={14} /> {ticketCategory[active.category].label}
+                <Icon name={(ticketCategory[active.category] ?? ticketCategory['no issue']).icon} size={14} />{' '}
+                {(ticketCategory[active.category] ?? ticketCategory['no issue']).label}
               </span>
               <span className="svc-fact">
-                <Icon name="alert" size={14} /> Prioritas {priorityInfo[active.priority].label.toLowerCase()}
+                <Icon name="alert" size={14} /> Prioritas {(priorityInfo[active.priority] ?? priorityInfo.medium).label.toLowerCase()}
               </span>
             </div>
           </div>
           <div className="pickup-code">
             <span>Teknisi</span>
-            <b className="status-big">{active.technician ?? 'Belum ada'}</b>
+            <b className="status-big">{active.technician_name ?? 'Belum ada'}</b>
             <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>
-              {active.technician ? ticketStatus[active.status].label : 'Menunggu penugasan admin'}
+              {active.technician_name ? (ticketStatus[active.status]?.label ?? active.status) : 'Menunggu penugasan admin'}
             </span>
           </div>
         </section>
@@ -142,7 +124,6 @@ export default function Maintenance() {
       <div className="svc-grid">
         <div className="svc-col">
           <MobileAction label="Lapor kerusakan" onClick={() => setSheet(true)} />
-          <Toast text={toast} onClose={() => setToast(null)} />
           <section className="stack">
             <SectionHead title="Laporan saya" />
             <div className="chips" role="group" aria-label="Filter laporan">
@@ -164,24 +145,26 @@ export default function Maintenance() {
             ) : (
               <div className="list">
                 {shown.map((t) => {
-                  const c = ticketCategory[t.category]
+                  const c = ticketCategory[t.category] ?? ticketCategory['no issue']
+                  const st = ticketStatus[t.status] ?? { label: t.status, tone: 'neutral' as const }
+                  const pr = priorityInfo[t.priority] ?? priorityInfo.medium
                   const open = openId === t.id
                   return (
                     <article key={t.id} className={`item-card ${open ? 'open' : ''}`}>
                       <button className="item-head" aria-expanded={open} onClick={() => setOpenId(open ? null : t.id)}>
-                        <span className={`tile-icon soft-${c.tone}`}>
+                        <span className="tile-icon">
                           <Icon name={c.icon} size={20} />
                         </span>
                         <div className="row-main">
                           <div className="row-title">{t.title}</div>
                           <div className="row-sub">
-                            {t.created_at} · {t.location}
+                            {t.created_at.slice(0, 10)} · {t.location ?? unitLabel}
                           </div>
                         </div>
                         <div className="row-end">
-                          <Badge tone={ticketStatus[t.status].tone}>{ticketStatus[t.status].label}</Badge>
-                          <Badge tone={priorityInfo[t.priority].tone} pill>
-                            {priorityInfo[t.priority].label}
+                          <Badge tone={st.tone}>{st.label}</Badge>
+                          <Badge tone={pr.tone} pill>
+                            {pr.label}
                           </Badge>
                         </div>
                         <Icon name="chevronDown" size={18} className="chev" />
@@ -196,12 +179,12 @@ export default function Maintenance() {
                             </div>
                             <div>
                               <dt>Teknisi</dt>
-                              <dd>{t.technician ?? 'Menunggu penugasan'}</dd>
+                              <dd>{t.technician_name ?? 'Menunggu penugasan'}</dd>
                             </div>
                             {t.resolved_at && (
                               <div>
                                 <dt>Waktu selesai</dt>
-                                <dd>{t.resolved_at}</dd>
+                                <dd>{t.resolved_at.slice(0, 10)}</dd>
                               </div>
                             )}
                             {t.photo_url && (
@@ -232,7 +215,7 @@ export default function Maintenance() {
             value={where}
             onChange={setWhere}
             options={[
-              { value: 'unit', label: `Unit ${unit.unit_number}` },
+              { value: 'unit', label: unitLabel },
               { value: 'public', label: 'Area publik' },
             ]}
           />
@@ -240,7 +223,7 @@ export default function Maintenance() {
             label="Kategori"
             value={cat}
             onChange={setCat}
-            options={Object.entries(ticketCategory).map(([value, m]) => ({ value, ...m }))}
+            options={Object.entries(ticketCategory).map(([value, m]) => ({ value, label: m.label, icon: m.icon, tone: m.tone }))}
           />
           <TextField label="Judul laporan" value={title} onChange={setTitle} placeholder="Contoh: Lampu kamar mandi mati" maxLength={150} />
           <TextArea label="Deskripsi" value={desc} onChange={setDesc} placeholder="Jelaskan kerusakan, sejak kapan, dan lokasinya" />
@@ -251,8 +234,8 @@ export default function Maintenance() {
             options={Object.entries(priorityInfo).map(([value, p]) => ({ value, label: p.label }))}
           />
           <Upload label="Tambahkan foto kerusakan" file={photo} onFile={setPhoto} />
-          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={!canSubmit} onClick={() => void submit()}>
-            Kirim laporan
+          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy || !canSubmit} onClick={() => void submit()}>
+            {busy ? 'Mengirim...' : 'Kirim laporan'}
           </button>
           {!canSubmit && <div className="text-xs text-muted">Isi judul (min. 4 huruf) dan deskripsi (min. 10 huruf).</div>}
         </FormPanel>

@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
-import { TODAY } from '@/data/mock'
+import { TODAY } from '@/lib/constants'
 import '@/styles/services.css'
 import '@/styles/pages.css'
 

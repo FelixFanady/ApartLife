@@ -1,243 +1,255 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
+import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import { Actions, AdminLayout, Cell, DataTable, KV, Kpis, PageHead, SearchBox, Section, SidePanel, Tabs, TextField, Toast, ToggleRow, Toolbar, fmtDate, fmtLong, match } from '@/components/AdminKit'
-import { TODAY } from '@/data/mock'
-import { aBookings, aFacilities, bookingStatus, type ABooking, type AFacility } from '@/data/admin'
-import { useApiFacilities, useApiBookingsAdmin } from '@/lib/hooks'
-import { createFacilityApi, updateFacilityApi, cancelBookingApi } from '@/lib/api'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonAdminTable } from '@/components/Skeleton'
+import { bookingStatus } from '@/lib/constants'
+import { createFacilityApi, updateFacilityApi } from '@/lib/api'
+import { apiCancelBooking, apiCompleteBooking, useApiBookingsAdmin, useApiFacilities } from '@/lib/hooks'
+
+type Tab = 'bookings' | 'facilities'
 
 export default function AdminFacilities() {
-  const { data: apiFacs, reload: reloadFacs } = useApiFacilities()
-  const { data: apiBookings, reload: reloadBookings } = useApiBookingsAdmin()
+  const { data: apiFacilities, reload: reloadFacilities } = useApiFacilities()
+  const { data: apiBookings, status: loadStatus, reload: reloadBookings } = useApiBookingsAdmin()
+  const { busy, toast, runWithLock } = useFeedback()
 
-  const apiFacList: AFacility[] | null = apiFacs && apiFacs.length > 0 ? apiFacs : null
-  const apiBookList: ABooking[] | null = apiBookings && apiBookings.length > 0
-    ? apiBookings.map((b) => ({
-        id: b.id, facility_id: b.facility_id,
-        resident: '-', unit: '-',
-        date: b.booking_date, start: b.start_time, end: b.end_time,
-        status: b.status as ABooking['status'], created_at: b.created_at.slice(0, 10),
-      }))
-    : null
+  const facilities = apiFacilities ?? []
+  const bookings = apiBookings ?? []
+  const facMap = useMemo(() => new Map(facilities.map((f) => [f.id, f.name])), [facilities])
 
-  const [localFacs, setLocalFacs] = useState<AFacility[]>(aFacilities)
-  const [localBookings, setLocalBookings] = useState<ABooking[]>(aBookings)
-  const facs = apiFacList ?? localFacs
-  const bookings = apiBookList ?? localBookings
+  const [tab, setTab] = useState<Tab>('bookings')
+  const [selId, setSelId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
 
-  useEffect(() => {
-    if (apiFacs && apiFacs.length > 0) setLocalFacs(apiFacs)
-  }, [apiFacs])
-  useEffect(() => {
-    if (apiBookings && apiBookings.length > 0) {
-      setLocalBookings(apiBookings.map((b) => ({
-        id: b.id, facility_id: b.facility_id, resident: '-', unit: '-',
-        date: b.booking_date, start: b.start_time, end: b.end_time,
-        status: b.status as ABooking['status'], created_at: b.created_at.slice(0, 10),
-      })))
-    }
-  }, [apiBookings])
-  const [q, setQ] = useState('')
-  const [fFilter, setFFilter] = useState('all')
-  const [bFilter, setBFilter] = useState<'upcoming' | 'all'>('upcoming')
-  const [sel, setSel] = useState<{ kind: 'facility' | 'booking'; id: string } | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [cap, setCap] = useState('10')
+  const [openTime, setOpenTime] = useState('08:00')
+  const [closeTime, setCloseTime] = useState('22:00')
+  const [dur, setDur] = useState('60')
+
   const close = useCallback(() => {
-    setSel(null)
-    setCreating(false)
+    setSelId(null)
+    setAdding(false)
   }, [])
 
-  const rows = useMemo(
-    () =>
-      bookings
-        .filter((b) => (fFilter === 'all' || b.facility_id === fFilter) && (bFilter === 'all' || (b.date >= TODAY && b.status === 'confirmed')) && match(q, b.resident, b.unit))
-        .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
-    [bookings, fFilter, bFilter, q],
-  )
-  const selFac = sel?.kind === 'facility' ? facs.find((f) => f.id === sel.id) ?? null : null
-  const selBook = sel?.kind === 'booking' ? bookings.find((b) => b.id === sel.id) ?? null : null
-  const today = bookings.filter((b) => b.date === TODAY && b.status === 'confirmed').length
-  const fname = (id: string) => facs.find((f) => f.id === id)?.name ?? '-'
+  const selBooking = bookings.find((b) => b.id === selId) ?? null
 
-  const saveFac = async (f: AFacility) => {
-    try {
-      const isNew = !facs.some((x) => x.id === f.id)
-      if (isNew) {
-        await createFacilityApi({ name: f.name, max_capacity: f.max_capacity, open_time: f.open_time, close_time: f.close_time, slot_duration_minutes: f.slot_duration_minutes, is_active: f.is_active })
-      } else {
-        await updateFacilityApi(f.id, { name: f.name, max_capacity: f.max_capacity, open_time: f.open_time, close_time: f.close_time, slot_duration_minutes: f.slot_duration_minutes, is_active: f.is_active })
+  if (loadStatus === 'loading' && !apiBookings) return <SkeletonAdminTable cols={5} />
+
+  const createFac = async () => {
+    if (!name.trim()) return
+    await runWithLock(async () => {
+      try {
+        await createFacilityApi({
+          name: name.trim(),
+          max_capacity: Number(cap) || 10,
+          open_time: openTime,
+          close_time: closeTime,
+          slot_duration_minutes: Number(dur) || 60,
+          is_active: true,
+        })
+        reloadFacilities()
+        setName('')
+        setAdding(false)
+        toast(`Fasilitas ${name.trim()} ditambahkan.`, 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menambah fasilitas.', 'error')
       }
-      reloadFacs()
-    } catch {
-      setLocalFacs((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? f : x)) : [...l, f]))
-    }
-    setToast(creating ? `${f.name} ditambahkan.` : `${f.name} diperbarui.`)
-    setCreating(false)
-    setSel({ kind: 'facility', id: f.id })
+    }, 'Menyimpan fasilitas...')
+  }
+
+  const toggleFacility = async (id: string, active: boolean) => {
+    await runWithLock(async () => {
+      try {
+        await updateFacilityApi(id, { is_active: !active })
+        reloadFacilities()
+        toast(`Status fasilitas diperbarui.`, 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal mengubah status fasilitas.', 'error')
+      }
+    }, 'Memperbarui fasilitas...')
+  }
+
+  const complete = async (id: string) => {
+    await runWithLock(async () => {
+      try {
+        await apiCompleteBooking(id)
+        reloadBookings()
+        toast('Booking ditandai selesai.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menyelesaikan booking.', 'error')
+      }
+    }, 'Menyelesaikan booking...')
+  }
+
+  const cancel = async (id: string) => {
+    await runWithLock(async () => {
+      try {
+        await apiCancelBooking(id)
+        reloadBookings()
+        toast('Booking dibatalkan.', 'info')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal membatalkan booking.', 'error')
+      }
+    }, 'Membatalkan booking...')
   }
 
   return (
     <div className="adm">
       <PageHead
-        title="Fasilitas"
-        desc="Master fasilitas bersama gedung dan jadwal reservasi penghuni"
+        title="Fasilitas & Booking"
+        desc="Kelola fasilitas bersama dan reservasi penghuni."
         action={
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={() => {
-              setSel(null)
-              setCreating(true)
+              setSelId(null)
+              setAdding(true)
             }}
           >
-            <Icon name="plus" size={18} /> Tambah fasilitas
+            + Tambah fasilitas
           </button>
         }
       />
-      <Kpis
+
+      <SummaryStrip
         items={[
-          { label: 'Fasilitas aktif', value: `${facs.filter((f) => f.is_active).length}/${facs.length}` },
-          { label: 'Booking hari ini', value: today },
-          { label: 'Booking mendatang', value: bookings.filter((b) => b.date > TODAY && b.status === 'confirmed').length },
-          { label: 'Dibatalkan', value: bookings.filter((b) => b.status === 'cancelled').length },
+          { label: 'Fasilitas aktif', value: facilities.filter((f) => f.is_active).length },
+          { label: 'Booking aktif', value: bookings.filter((b) => b.status === 'confirmed').length },
+          { label: 'Total booking', value: bookings.length },
         ]}
       />
-      <Toast text={toast} onClose={() => setToast(null)} />
 
-      <AdminLayout panelOpen={!!selFac || !!selBook || creating}>
+      <AdminLayout panelOpen={!!selBooking || adding}>
         <div className="adm-main">
-          <div className="adm-cards" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
-            {facs.map((f) => (
-              <button
-                key={f.id}
-                className={`adm-card ${selFac?.id === f.id ? 'sel' : ''} ${f.is_active ? '' : 'off'}`}
-                onClick={() => {
-                  setCreating(false)
-                  setSel(selFac?.id === f.id ? null : { kind: 'facility', id: f.id })
-                }}
-              >
-                <div className="between">
-                  <div className="h-card">{f.name}</div>
-                  <Badge tone={f.is_active ? 'success' : 'danger'}>{f.is_active ? 'Aktif' : 'Tutup'}</Badge>
-                </div>
-                <div className="text-xs text-muted">
-                  {f.open_time}–{f.close_time} · slot {f.slot_duration_minutes} menit · maks {f.max_capacity}
-                </div>
-                <div className="text-sm">
-                  <b>{bookings.filter((b) => b.facility_id === f.id && b.date >= TODAY && b.status === 'confirmed').length}</b> booking mendatang
-                </div>
-              </button>
-            ))}
-          </div>
-
-          <Toolbar>
-            <SearchBox value={q} onChange={setQ} placeholder="Cari penghuni atau unit" />
-            <Tabs
-              value={bFilter}
-              onChange={setBFilter}
-              items={[
-                { value: 'upcoming', label: 'Mendatang' },
-                { value: 'all', label: 'Semua' },
-              ]}
-            />
-          </Toolbar>
-          <Tabs value={fFilter} onChange={setFFilter} items={[{ value: 'all', label: 'Semua fasilitas' }, ...facs.map((f) => ({ value: f.id, label: f.name }))]} />
-          <DataTable
-            rows={rows}
-            selectedId={selBook?.id}
-            onRow={(b) => {
-              setCreating(false)
-              setSel(selBook?.id === b.id ? null : { kind: 'booking', id: b.id })
-            }}
-            emptyText="Tidak ada booking"
-            cols={[
-              { label: 'Tanggal', render: (b) => <Cell main={fmtLong(b.date)} sub={b.date === TODAY ? 'Hari ini' : undefined} /> },
-              { label: 'Jam', render: (b) => `${b.start}–${b.end}` },
-              { label: 'Fasilitas', render: (b) => fname(b.facility_id) },
-              { label: 'Penghuni', render: (b) => <Cell main={b.resident} sub={b.unit} /> },
-              { label: 'Status', render: (b) => <Badge tone={bookingStatus[b.status].tone} pill>{bookingStatus[b.status].label}</Badge> },
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'bookings', label: 'Daftar Booking', count: bookings.length },
+              { value: 'facilities', label: 'Fasilitas', count: facilities.length },
             ]}
-            mobile={(b) => ({
-              title: `${fname(b.facility_id)} · ${b.start}–${b.end}`,
-              sub: `${fmtLong(b.date)} · ${b.unit}`,
-              end: <Badge tone={bookingStatus[b.status].tone}>{bookingStatus[b.status].label}</Badge>,
-            })}
           />
+
+          {tab === 'bookings' &&
+            (bookings.length === 0 ? (
+              <EmptyState icon="calendar" title="Belum ada booking" text="Booking dari penghuni akan tampil di sini." />
+            ) : (
+              <DataTable
+                rows={bookings}
+                selectedId={selId}
+                onRow={(b) => {
+                  setAdding(false)
+                  setSelId(selId === b.id ? null : b.id)
+                }}
+                cols={[
+                  { label: 'Fasilitas', render: (b) => <b>{facMap.get(b.facility_id) ?? b.facility_id}</b> },
+                  { label: 'Penghuni', render: (b) => b.resident_id ?? '-' },
+                  { label: 'Tanggal', render: (b) => fmtDate(b.booking_date) },
+                  { label: 'Jam', render: (b) => `${b.start_time.slice(0, 5)}–${b.end_time.slice(0, 5)}` },
+                  {
+                    label: 'Status',
+                    render: (b) => {
+                      const st = bookingStatus[b.status] ?? { label: b.status, tone: 'neutral' as const }
+                      return <Badge tone={st.tone}>{st.label}</Badge>
+                    },
+                  },
+                ]}
+                mobile={(b) => {
+                  const st = bookingStatus[b.status] ?? { label: b.status, tone: 'neutral' as const }
+                  return {
+                    title: <b>{facMap.get(b.facility_id) ?? b.facility_id}</b>,
+                    sub: `${fmtDate(b.booking_date)} · ${b.start_time.slice(0, 5)}–${b.end_time.slice(0, 5)}`,
+                    end: <Badge tone={st.tone}>{st.label}</Badge>,
+                  }
+                }}
+              />
+            ))}
+
+          {tab === 'facilities' &&
+            (facilities.length === 0 ? (
+              <EmptyState icon="sparkle" title="Belum ada fasilitas" />
+            ) : (
+              <DataTable
+                rows={facilities}
+                cols={[
+                  { label: 'Nama', render: (f) => <b>{f.name}</b> },
+                  { label: 'Kapasitas', render: (f) => `${f.max_capacity} orang` },
+                  { label: 'Jam buka', render: (f) => `${f.open_time.slice(0, 5)}–${f.close_time.slice(0, 5)}` },
+                  { label: 'Slot', render: (f) => `${f.slot_duration_minutes} menit` },
+                  {
+                    label: 'Status',
+                    render: (f) => (
+                      <button
+                        className="btn btn-soft btn-sm"
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void toggleFacility(f.id, f.is_active)
+                        }}
+                      >
+                        <Badge tone={f.is_active ? 'success' : 'neutral'}>{f.is_active ? 'Aktif' : 'Tutup'}</Badge>
+                      </button>
+                    ),
+                  },
+                ]}
+                mobile={(f) => ({
+                  title: <b>{f.name}</b>,
+                  sub: `${f.open_time.slice(0, 5)}–${f.close_time.slice(0, 5)} · ${f.max_capacity} orang`,
+                  end: <Badge tone={f.is_active ? 'success' : 'neutral'}>{f.is_active ? 'Aktif' : 'Tutup'}</Badge>,
+                })}
+              />
+            ))}
         </div>
 
-        <SidePanel
-          open={!!selFac || !!selBook || creating}
-          onClose={close}
-          title={creating ? 'Tambah fasilitas' : selFac ? selFac.name : selBook ? fname(selBook.facility_id) : ''}
-          sub={selFac ? `${selFac.open_time}–${selFac.close_time} · maks ${selFac.max_capacity} orang` : selBook ? `${fmtLong(selBook.date)} · ${selBook.start}–${selBook.end}` : undefined}
-        >
-          {(creating || selFac) && <FacilityForm key={creating ? 'new' : selFac?.id} fac={creating ? null : selFac} onSave={(f) => void saveFac(f)} />}
-          {selBook && (
-            <>
-              <KV
-                items={[
-                  ['Penghuni', selBook.resident],
-                  ['Unit', selBook.unit],
-                  ['Dibuat', fmtDate(selBook.created_at)],
-                  ['Status', <Badge key="s" tone={bookingStatus[selBook.status].tone}>{bookingStatus[selBook.status].label}</Badge>],
-                ]}
-              />
-              {selBook.status === 'confirmed' && (
+        <SidePanel open={!!selBooking || adding} onClose={close} title={adding ? 'Tambah fasilitas' : 'Detail booking'}>
+          {adding ? (
+            <div className="stack">
+              <TextField label="Nama fasilitas" value={name} onChange={setName} placeholder="Contoh: Ruang Fitness" />
+              <TextField label="Kapasitas maksimal" type="number" value={cap} onChange={setCap} />
+              <TextField label="Jam buka" type="time" value={openTime} onChange={setOpenTime} />
+              <TextField label="Jam tutup" type="time" value={closeTime} onChange={setCloseTime} />
+              <TextField label="Durasi slot (menit)" type="number" value={dur} onChange={setDur} />
+              <Actions>
+                <button className="btn btn-primary btn-block" disabled={busy || !name.trim()} onClick={() => void createFac()}>
+                  {busy ? 'Menyimpan...' : 'Simpan fasilitas'}
+                </button>
+              </Actions>
+            </div>
+          ) : selBooking ? (
+            <div className="stack">
+              <Section title="Informasi reservasi">
+                <KV
+                  items={[
+                    ['ID', selBooking.id],
+                    ['Fasilitas', facMap.get(selBooking.facility_id) ?? selBooking.facility_id],
+                    ['Penghuni', selBooking.resident_id ?? '-'],
+                    ['Tanggal', fmtDate(selBooking.booking_date)],
+                    ['Jam', `${selBooking.start_time.slice(0, 5)}–${selBooking.end_time.slice(0, 5)}`],
+                    [
+                      'Status',
+                      <Badge key="s" tone={(bookingStatus[selBooking.status] ?? { tone: 'neutral' as const }).tone}>
+                        {(bookingStatus[selBooking.status] ?? { label: selBooking.status }).label}
+                      </Badge>,
+                    ],
+                  ]}
+                />
+              </Section>
+              {selBooking.status === 'confirmed' && (
                 <Actions>
-                  <button
-                    className="btn btn-danger"
-                    onClick={() => {
-                      void (cancelBookingApi(selBook.id)
-                        .then(reloadBookings)
-                        .catch(() => setLocalBookings((l) => l.map((b) => (b.id === selBook.id ? { ...b, status: 'cancelled' } : b)))))
-                      setToast(`Booking ${selBook.resident} dibatalkan. Penghuni diberi tahu.`)
-                    }}
-                  >
+                  <button className="btn btn-primary btn-block" disabled={busy} onClick={() => void complete(selBooking.id)}>
+                    {busy ? 'Memproses...' : 'Tandai selesai'}
+                  </button>
+                  <button className="btn btn-ghost btn-block" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void cancel(selBooking.id)}>
                     Batalkan booking
                   </button>
                 </Actions>
               )}
-            </>
-          )}
+            </div>
+          ) : null}
         </SidePanel>
       </AdminLayout>
     </div>
-  )
-}
-
-function FacilityForm({ fac, onSave }: { fac: AFacility | null; onSave: (f: AFacility) => void }) {
-  const [name, setName] = useState(fac?.name ?? '')
-  const [cap, setCap] = useState(String(fac?.max_capacity ?? ''))
-  const [open, setOpen] = useState(fac?.open_time ?? '08:00')
-  const [closeT, setCloseT] = useState(fac?.close_time ?? '21:00')
-  const [slot, setSlot] = useState(String(fac?.slot_duration_minutes ?? 60))
-  const [active, setActive] = useState(fac?.is_active ?? true)
-  const valid = name.trim().length >= 3 && Number(cap) > 0 && Number(slot) >= 15 && closeT > open
-
-  return (
-    <>
-      <TextField label="Nama fasilitas" value={name} onChange={setName} placeholder="Contoh: Kolam Renang" maxLength={100} />
-      <div className="date-pair">
-        <TextField label="Kapasitas maksimal" type="number" value={cap} onChange={setCap} />
-        <TextField label="Durasi slot (menit)" type="number" value={slot} onChange={setSlot} />
-      </div>
-      <div className="date-pair">
-        <TextField label="Jam buka" type="time" value={open} onChange={setOpen} />
-        <TextField label="Jam tutup" type="time" value={closeT} onChange={setCloseT} hint={closeT <= open ? 'Jam tutup harus setelah jam buka.' : undefined} />
-      </div>
-      <ToggleRow label="Fasilitas aktif" sub="Matikan saat fasilitas sedang perawatan" on={active} onChange={setActive} />
-      <Section title="Simpan">
-        <Actions>
-          <button
-            className="btn btn-primary"
-            disabled={!valid}
-            onClick={() => onSave({ id: fac?.id ?? `f-${Date.now()}`, name: name.trim(), max_capacity: Number(cap), open_time: open, close_time: closeT, slot_duration_minutes: Number(slot), is_active: active })}
-          >
-            {fac ? 'Simpan perubahan' : 'Tambah fasilitas'}
-          </button>
-        </Actions>
-      </Section>
-    </>
   )
 }

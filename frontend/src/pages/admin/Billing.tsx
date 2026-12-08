@@ -1,336 +1,253 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
-import { Badge, BarChart, rupiah } from '@/components/ui'
-import {
-  Actions,
-  AdminLayout,
-  Cell,
-  DataTable,
-  KV,
-  Kpis,
-  PageHead,
-  SearchBox,
-  Section,
-  SelectField,
-  SidePanel,
-  Tabs,
-  TextArea,
-  TextField,
-  Toast,
-  Toolbar,
-  daysFromToday,
-  fmtDate,
-  match,
-} from '@/components/AdminKit'
-import { TODAY, invoiceTypeLabel, paymentStatus } from '@/data/mock'
-import { aInvoices, aUnits, collectionByMonth, type AInvoice } from '@/data/admin'
-import { useApiInvoicesAdmin } from '@/lib/hooks'
-import { verifyInvoiceApi, cancelInvoiceApi } from '@/lib/api'
+import { useCallback, useMemo, useState } from 'react'
+import { Badge, rupiah } from '@/components/ui'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
+import { Select } from '@/components/Select'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonAdminTable } from '@/components/Skeleton'
+import { TODAY, invoiceTypeLabel, paymentStatus } from '@/lib/constants'
+import { cancelInvoiceApi, createInvoiceApi, verifyInvoiceApi } from '@/lib/api'
+import { useApiInvoicesAdmin, useApiUnits } from '@/lib/hooks'
 
-type Filter = 'all' | 'unpaid' | 'overdue' | 'pending_verification' | 'paid'
-const isOverdue = (i: AInvoice) => i.payment_status === 'unpaid' && i.due_date < TODAY
-const invTypes: AInvoice['invoice_type'][] = ['ipl', 'water', 'electricity_token']
+type StatusFilter = 'all' | 'pending_verification' | 'unpaid' | 'paid'
 
 export default function AdminBilling() {
-  const { data: apiInvoices, reload } = useApiInvoicesAdmin()
+  const { data: apiInvoices, status: loadStatus, reload } = useApiInvoicesAdmin()
+  const { data: apiUnits } = useApiUnits()
+  const { busy, toast, runWithLock } = useFeedback()
 
-  const apiList: AInvoice[] | null = apiInvoices && apiInvoices.length > 0
-    ? apiInvoices.map((i) => ({
-        id: i.id,
-        invoice_number: i.invoice_number,
-        unit: String(i.unit_id),
-        resident: '-',
-        invoice_type: i.invoice_type as AInvoice['invoice_type'],
-        total_amount: parseFloat(i.total_amount),
-        due_date: i.due_date,
-        payment_status: i.payment_status as AInvoice['payment_status'],
-        paid_at: i.paid_at ?? undefined,
-        proof_name: i.payment_proof_url ?? undefined,
-      }))
-    : null
+  const invoices = apiInvoices ?? []
+  const units = apiUnits ?? []
+  const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u.unit_number])), [units])
 
-  const [localList, setLocalList] = useState<AInvoice[]>(aInvoices)
-  const list = apiList ?? localList
-
-  useEffect(() => {
-    if (apiInvoices && apiInvoices.length > 0) {
-      setLocalList(apiInvoices.map((i) => ({
-        id: i.id,
-        invoice_number: i.invoice_number,
-        unit: String(i.unit_id),
-        resident: '-',
-        invoice_type: i.invoice_type as AInvoice['invoice_type'],
-        total_amount: parseFloat(i.total_amount),
-        due_date: i.due_date,
-        payment_status: i.payment_status as AInvoice['payment_status'],
-        paid_at: i.paid_at ?? undefined,
-        proof_name: i.payment_proof_url ?? undefined,
-      })))
-    }
-  }, [apiInvoices])
+  const [status, setStatus] = useState<StatusFilter>('all')
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [type, setType] = useState('all')
   const [selId, setSelId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const [unitId, setUnitId] = useState('')
+  const [invType, setInvType] = useState('ipl')
+  const [amount, setAmount] = useState('')
+  const [dueDate, setDueDate] = useState(TODAY)
+
   const close = useCallback(() => {
     setSelId(null)
-    setCreating(false)
+    setAdding(false)
   }, [])
 
-  const inFilter = (i: AInvoice, f: Filter) => (f === 'all' ? true : f === 'overdue' ? isOverdue(i) : i.payment_status === f)
   const rows = useMemo(
     () =>
-      list
-        .filter((i) => inFilter(i, filter) && (type === 'all' || i.invoice_type === type) && match(q, i.invoice_number, i.unit, i.resident))
-        .sort((a, b) => (a.payment_status === 'pending_verification' ? -1 : 0) - (b.payment_status === 'pending_verification' ? -1 : 0) || a.due_date.localeCompare(b.due_date)),
-    [list, filter, type, q],
+      invoices.filter((inv) => {
+        const stOk = status === 'all' || inv.payment_status === status
+        const uNum = unitMap.get(inv.unit_id) ?? ''
+        const qOk =
+          q.trim() === '' ||
+          inv.invoice_number.toLowerCase().includes(q.trim().toLowerCase()) ||
+          uNum.toLowerCase().includes(q.trim().toLowerCase())
+        return stOk && qOk
+      }),
+    [invoices, status, q, unitMap],
   )
-  const sel = list.find((i) => i.id === selId) ?? null
-  const count = (f: Filter) => list.filter((i) => inFilter(i, f)).length
-  const sum = (f: Filter) => list.filter((i) => inFilter(i, f)).reduce((s, i) => s + i.total_amount, 0)
 
-  const update = async (inv: AInvoice, msg: string) => {
-    try {
-      if (inv.payment_status === 'paid' && list.find((x) => x.id === inv.id)?.payment_status === 'pending_verification') {
-        await verifyInvoiceApi(inv.id, 'approve')
-      } else if (inv.payment_status === 'unpaid' && list.find((x) => x.id === inv.id)?.payment_status === 'pending_verification') {
-        await verifyInvoiceApi(inv.id, 'reject')
-      } else if (inv.payment_status === 'cancelled') {
-        await cancelInvoiceApi(inv.id)
+  const sel = invoices.find((i) => i.id === selId) ?? null
+
+  if (loadStatus === 'loading' && !apiInvoices) return <SkeletonAdminTable cols={5} />
+  const pendingCount = invoices.filter((i) => i.payment_status === 'pending_verification').length
+  const unpaidCount = invoices.filter((i) => i.payment_status === 'unpaid').length
+  const paidTotal = invoices
+    .filter((i) => i.payment_status === 'paid')
+    .reduce((s, i) => s + parseFloat(i.total_amount), 0)
+
+  const verify = async (id: string, action: 'approve' | 'reject') => {
+    await runWithLock(async () => {
+      try {
+        await verifyInvoiceApi(id, action)
+        reload()
+        toast(action === 'approve' ? 'Pembayaran disetujui (Lunas).' : 'Bukti pembayaran ditolak.', action === 'approve' ? 'success' : 'info')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal memverifikasi invoice.', 'error')
       }
-      reload()
-    } catch {
-      setLocalList((l) => (l.some((x) => x.id === inv.id) ? l.map((x) => (x.id === inv.id ? inv : x)) : [inv, ...l]))
-    }
-    setToast(msg)
-    setCreating(false)
-    setSelId(inv.id)
+    }, 'Memverifikasi pembayaran...')
+  }
+
+  const cancel = async (id: string) => {
+    await runWithLock(async () => {
+      try {
+        await cancelInvoiceApi(id)
+        reload()
+        toast('Invoice dibatalkan.', 'info')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal membatalkan invoice.', 'error')
+      }
+    }, 'Membatalkan invoice...')
+  }
+
+  const createInvoice = async () => {
+    const num = Number(amount)
+    if (!unitId || !Number.isFinite(num) || num <= 0) return
+    await runWithLock(async () => {
+      try {
+        await createInvoiceApi({
+          unit_id: Number(unitId),
+          invoice_type: invType,
+          due_date: dueDate,
+          items: [{ label: invoiceTypeLabel[invType] ?? invType, amount: num }],
+        })
+        reload()
+        setAmount('')
+        setAdding(false)
+        toast('Tagihan baru berhasil diterbitkan.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal membuat tagihan.', 'error')
+      }
+    }, 'Menerbitkan tagihan...')
   }
 
   return (
     <div className="adm">
       <PageHead
-        title="Tagihan"
-        desc="Invoice IPL, air, dan token listrik beserta verifikasi bukti bayar"
+        title="Tagihan & Verifikasi"
+        desc="Verifikasi bukti transfer penghuni dan terbitkan tagihan baru."
         action={
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={() => {
               setSelId(null)
-              setCreating(true)
+              setAdding(true)
             }}
           >
-            <Icon name="plus" size={18} /> Buat invoice
+            + Buat tagihan
           </button>
         }
       />
-      <Kpis
+
+      <SummaryStrip
         items={[
-          { label: 'Belum dibayar', value: rupiah(sum('unpaid')), sub: `${count('unpaid')} invoice` },
-          { label: 'Lewat jatuh tempo', value: count('overdue'), sub: rupiah(sum('overdue')), tone: 'danger' },
-          { label: 'Menunggu verifikasi', value: count('pending_verification'), sub: 'Bukti bayar sudah diunggah', tone: 'warning' },
-          { label: 'Lunas bulan ini', value: rupiah(sum('paid')), sub: `${count('paid')} invoice`, tone: 'success' },
+          { label: 'Menunggu verifikasi', value: pendingCount },
+          { label: 'Belum dibayar', value: unpaidCount },
+          { label: 'Total terbayar', value: rupiah(paidTotal) },
         ]}
       />
-      <Toast text={toast} onClose={() => setToast(null)} />
 
-      <AdminLayout panelOpen={!!sel || creating}>
+      <AdminLayout panelOpen={!!sel || adding}>
         <div className="adm-main">
-          {!sel && !creating && (
-            <section className="card">
-              <div className="card-head">
-                <div>
-                  <div className="h-card">Invoice lunas per bulan</div>
-                  <div className="text-xs text-muted">6 bulan terakhir · garis oranye = rata-rata</div>
-                </div>
-              </div>
-              <BarChart data={collectionByMonth} unit="inv" />
-            </section>
-          )}
-          <Toolbar>
-            <SearchBox value={q} onChange={setQ} placeholder="Cari nomor invoice, unit, atau nama" />
+          <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <Tabs
-              value={type}
-              onChange={setType}
-              items={[{ value: 'all', label: 'Semua jenis' }, ...invTypes.map((t) => ({ value: t, label: invoiceTypeLabel[t] }))]}
+              value={status}
+              onChange={setStatus}
+              items={[
+                { value: 'all', label: 'Semua', count: invoices.length },
+                { value: 'pending_verification', label: 'Verifikasi', count: pendingCount },
+                { value: 'unpaid', label: 'Belum bayar', count: unpaidCount },
+                { value: 'paid', label: 'Lunas', count: invoices.filter((i) => i.payment_status === 'paid').length },
+              ]}
             />
-          </Toolbar>
-          <Tabs
-            value={filter}
-            onChange={setFilter}
-            items={(
-              [
-                ['all', 'Semua'],
-                ['pending_verification', 'Perlu verifikasi'],
-                ['unpaid', 'Belum dibayar'],
-                ['overdue', 'Lewat tempo'],
-                ['paid', 'Lunas'],
-              ] as [Filter, string][]
-            ).map(([value, label]) => ({ value, label, count: count(value) }))}
-          />
-          <DataTable
-            rows={rows}
-            selectedId={selId}
-            onRow={(i) => {
-              setCreating(false)
-              setSelId(selId === i.id ? null : i.id)
-            }}
-            cols={[
-              { label: 'Invoice', render: (i) => <Cell main={i.invoice_number} sub={invoiceTypeLabel[i.invoice_type]} /> },
-              { label: 'Unit', render: (i) => <Cell main={i.unit} sub={i.resident} /> },
-              { label: 'Jatuh tempo', render: (i) => <span className={isOverdue(i) ? 'due-danger' : ''}>{fmtDate(i.due_date)}</span> },
-              { label: 'Nominal', render: (i) => <b>{rupiah(i.total_amount)}</b>, num: true },
-              { label: 'Status', render: (i) => <StatusBadge inv={i} /> },
-            ]}
-            mobile={(i) => ({
-              title: `${invoiceTypeLabel[i.invoice_type]} · ${i.unit}`,
-              sub: `${i.invoice_number} · ${fmtDate(i.due_date)}`,
-              end: (
-                <>
-                  <b>{rupiah(i.total_amount)}</b>
-                  <StatusBadge inv={i} />
-                </>
-              ),
-            })}
-          />
+            <SearchBox value={q} onChange={setQ} placeholder="Cari no. invoice atau unit..." />
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState icon="receipt" title="Belum ada tagihan" text="Tagihan yang diterbitkan akan muncul di sini." />
+          ) : (
+            <DataTable
+              rows={rows}
+              selectedId={selId}
+              onRow={(i) => {
+                setAdding(false)
+                setSelId(selId === i.id ? null : i.id)
+              }}
+              cols={[
+                { label: 'Invoice', render: (i) => <b>{i.invoice_number}</b> },
+                { label: 'Unit', render: (i) => unitMap.get(i.unit_id) ?? `#${i.unit_id}` },
+                { label: 'Jenis', render: (i) => invoiceTypeLabel[i.invoice_type] ?? i.invoice_type },
+                { label: 'Nominal', num: true, render: (i) => rupiah(parseFloat(i.total_amount)) },
+                {
+                  label: 'Status',
+                  render: (i) => {
+                    const st = paymentStatus[i.payment_status] ?? { label: i.payment_status, tone: 'neutral' as const }
+                    return <Badge tone={st.tone}>{st.label}</Badge>
+                  },
+                },
+              ]}
+              mobile={(i) => {
+                const st = paymentStatus[i.payment_status] ?? { label: i.payment_status, tone: 'neutral' as const }
+                return {
+                  title: <b>{i.invoice_number}</b>,
+                  sub: `${unitMap.get(i.unit_id) ?? `#${i.unit_id}`} · ${rupiah(parseFloat(i.total_amount))}`,
+                  end: <Badge tone={st.tone}>{st.label}</Badge>,
+                }
+              }}
+            />
+          )}
         </div>
 
-        <SidePanel open={!!sel || creating} onClose={close} title={creating ? 'Buat invoice' : sel?.invoice_number ?? ''} sub={creating ? 'Invoice muncul di aplikasi penghuni' : sel ? `${invoiceTypeLabel[sel.invoice_type]} · ${sel.unit}` : undefined}>
-          {creating && <NewInvoice count={list.length} onSave={(i, msg) => void update(i, msg)} />}
-          {sel && <InvoiceDetail key={sel.id} inv={sel} onUpdate={(i, msg) => void update(i, msg)} />}
+        <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Buat tagihan baru' : sel?.invoice_number ?? ''}>
+          {adding ? (
+            <div className="stack">
+              <label className="field">
+                <span className="field-label">Unit</span>
+                <Select
+                  value={unitId}
+                  onChange={setUnitId}
+                  placeholder="Pilih unit..."
+                  options={units.map((u) => ({ value: String(u.id), label: `${u.unit_number} (Tower ${u.tower_block})` }))}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Jenis tagihan</span>
+                <Select
+                  value={invType}
+                  onChange={setInvType}
+                  options={Object.entries(invoiceTypeLabel).map(([k, v]) => ({ value: k, label: v }))}
+                />
+              </label>
+              <TextField label="Nominal (Rp)" type="number" value={amount} onChange={setAmount} placeholder="1250000" />
+              <TextField label="Jatuh tempo" type="date" value={dueDate} onChange={setDueDate} />
+              <Actions>
+                <button className="btn btn-primary btn-block" disabled={busy || !unitId || !amount} onClick={() => void createInvoice()}>
+                  {busy ? 'Menyimpan...' : 'Terbitkan tagihan'}
+                </button>
+              </Actions>
+            </div>
+          ) : sel ? (
+            <div className="stack">
+              <Section title="Detail tagihan">
+                <KV
+                  items={[
+                    ['Invoice', sel.invoice_number],
+                    ['Unit', unitMap.get(sel.unit_id) ?? `#${sel.unit_id}`],
+                    ['Jenis', invoiceTypeLabel[sel.invoice_type] ?? sel.invoice_type],
+                    ['Total', rupiah(parseFloat(sel.total_amount))],
+                    ['Jatuh tempo', fmtDate(sel.due_date)],
+                    [
+                      'Status',
+                      <Badge key="s" tone={(paymentStatus[sel.payment_status] ?? { tone: 'neutral' as const }).tone}>
+                        {(paymentStatus[sel.payment_status] ?? { label: sel.payment_status }).label}
+                      </Badge>,
+                    ],
+                    ['Bukti transfer', sel.payment_proof_url ?? '-'],
+                  ]}
+                />
+              </Section>
+              {sel.payment_status === 'pending_verification' && (
+                <Actions>
+                  <button className="btn btn-primary btn-block" disabled={busy} onClick={() => void verify(sel.id, 'approve')}>
+                    {busy ? 'Memproses...' : 'Setujui pembayaran'}
+                  </button>
+                  <button className="btn btn-ghost btn-block" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void verify(sel.id, 'reject')}>
+                    Tolak bukti
+                  </button>
+                </Actions>
+              )}
+              {sel.payment_status === 'unpaid' && (
+                <Actions>
+                  <button className="btn btn-ghost btn-block" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void cancel(sel.id)}>
+                    Batalkan tagihan
+                  </button>
+                </Actions>
+              )}
+            </div>
+          ) : null}
         </SidePanel>
       </AdminLayout>
     </div>
-  )
-}
-
-function StatusBadge({ inv }: { inv: AInvoice }) {
-  if (isOverdue(inv)) return <Badge tone="danger" pill>Lewat tempo</Badge>
-  const s = paymentStatus[inv.payment_status]
-  return (
-    <Badge tone={s.tone} pill>
-      {s.label}
-    </Badge>
-  )
-}
-
-function InvoiceDetail({ inv, onUpdate }: { inv: AInvoice; onUpdate: (i: AInvoice, msg: string) => void }) {
-  const [reason, setReason] = useState('')
-  const late = daysFromToday(inv.due_date)
-  return (
-    <>
-      <div className="bill-amount">
-        <div className="text-xs text-muted">Total tagihan</div>
-        <div className="num-xl">{rupiah(inv.total_amount)}</div>
-        <StatusBadge inv={inv} />
-      </div>
-      <KV
-        items={[
-          ['Penghuni', inv.resident],
-          ['Unit', inv.unit],
-          ['Jenis', invoiceTypeLabel[inv.invoice_type]],
-          ['Jatuh tempo', `${fmtDate(inv.due_date)}${isOverdue(inv) ? ` (terlambat ${-late} hari)` : ''}`],
-          ...(inv.paid_at ? ([['Dibayar', fmtDate(inv.paid_at)]] as [string, string][]) : []),
-        ]}
-      />
-
-      {inv.payment_status === 'pending_verification' && (
-        <Section title="Bukti pembayaran">
-          <div className="proof">
-            <Icon name="receipt" size={28} />
-            {inv.proof_name}
-            <span className="text-xs">Diunggah {inv.proof_uploaded_at ? fmtDate(inv.proof_uploaded_at) : '-'}</span>
-          </div>
-          <div className="text-sm text-muted">Cocokkan nominal {rupiah(inv.total_amount)} dengan mutasi rekening sebelum menyetujui.</div>
-          <TextArea label="Alasan penolakan" value={reason} onChange={setReason} placeholder="Contoh: nominal transfer kurang Rp10.000" maxLength={200} />
-          <Actions>
-            <button className="btn btn-primary" onClick={() => onUpdate({ ...inv, payment_status: 'paid', paid_at: TODAY }, `${inv.invoice_number} lunas. Kuitansi dikirim ke penghuni.`)}>
-              <Icon name="check" size={16} /> Setujui
-            </button>
-            <button className="btn btn-danger" disabled={reason.trim().length < 5} onClick={() => onUpdate({ ...inv, payment_status: 'unpaid', proof_name: undefined }, 'Bukti ditolak. Penghuni diminta mengunggah ulang.')}>
-              Tolak bukti
-            </button>
-          </Actions>
-        </Section>
-      )}
-
-      {inv.payment_status === 'unpaid' && (
-        <Actions>
-          <button className="btn btn-soft" onClick={() => onUpdate(inv, `Pengingat pembayaran dikirim ke ${inv.resident}.`)}>
-            <Icon name="bell" size={16} /> Kirim pengingat
-          </button>
-          <button className="btn btn-primary" onClick={() => onUpdate({ ...inv, payment_status: 'paid', paid_at: TODAY }, `${inv.invoice_number} ditandai lunas.`)}>
-            Tandai lunas
-          </button>
-          <button className="btn btn-ghost" onClick={() => onUpdate({ ...inv, payment_status: 'cancelled' }, `${inv.invoice_number} dibatalkan.`)}>
-            Batalkan invoice
-          </button>
-        </Actions>
-      )}
-    </>
-  )
-}
-
-function NewInvoice({ count, onSave }: { count: number; onSave: (i: AInvoice, msg: string) => void }) {
-  const occupied = aUnits.filter((u) => u.resident).sort((a, b) => a.unit_number.localeCompare(b.unit_number))
-  const [unit, setUnit] = useState(occupied[0].unit_number)
-  const [type, setType] = useState<AInvoice['invoice_type']>('ipl')
-  const [amount, setAmount] = useState('')
-  const [due, setDue] = useState('2026-12-10')
-  const resident = occupied.find((u) => u.unit_number === unit)?.resident ?? '-'
-  const valid = Number(amount) >= 1000 && due >= TODAY
-
-  return (
-    <>
-      <SelectField label="Unit" value={unit} onChange={setUnit} options={occupied.map((u) => ({ value: u.unit_number, label: `${u.unit_number} · ${u.resident}` }))} />
-      <SelectField
-        label="Jenis tagihan"
-        value={type}
-        onChange={(v) => setType(v as AInvoice['invoice_type'])}
-        options={invTypes.map((t) => ({ value: t, label: invoiceTypeLabel[t] }))}
-      />
-      <TextField label="Nominal (Rp)" icon="receipt" type="number" value={amount} onChange={setAmount} placeholder="1250000" hint={Number(amount) > 0 ? rupiah(Number(amount)) : undefined} />
-      <label className="field">
-        <span className="field-label">Jatuh tempo</span>
-        <span className="input">
-          <input type="date" value={due} min={TODAY} onChange={(e) => setDue(e.target.value)} />
-        </span>
-      </label>
-      <div className="sum">
-        <div className="between">
-          <span className="text-muted">Nomor invoice</span>
-          <span className="mono">INV/2026/11/{String(100 + count).padStart(4, '0')}</span>
-        </div>
-        <div className="between">
-          <span className="text-muted">Penerima</span>
-          <span>{resident}</span>
-        </div>
-      </div>
-      <Actions>
-        <button
-          className="btn btn-primary"
-          disabled={!valid}
-          onClick={() =>
-            onSave(
-              {
-                id: `inv-${Date.now()}`,
-                invoice_number: `INV/2026/11/${String(100 + count).padStart(4, '0')}`,
-                unit,
-                resident,
-                invoice_type: type,
-                total_amount: Number(amount),
-                due_date: due,
-                payment_status: 'unpaid',
-              },
-              `Invoice ${rupiah(Number(amount))} dibuat untuk ${unit}.`,
-            )
-          }
-        >
-          Buat invoice
-        </button>
-      </Actions>
-    </>
   )
 }

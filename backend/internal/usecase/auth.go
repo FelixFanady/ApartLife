@@ -207,3 +207,87 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, identifier, password s
 	})
 	return created, err
 }
+
+func (s *AuthService) BootstrapAccount(
+	ctx context.Context,
+	identifier, password, fullName, phone string,
+	role domain.Role,
+	ensureUnit bool,
+) (bool, error) {
+	identifier = strings.TrimSpace(identifier)
+	if identifier == "" || password == "" {
+		return false, nil
+	}
+	_, _, err := s.auth.GetByIdentifier(ctx, identifier)
+	if err == nil {
+		return false, nil
+	}
+	if !domain.IsKind(err, domain.KindNotFound) && !errors.Is(err, context.Canceled) {
+		return false, err
+	}
+	hash, err := s.hasher.Hash(password)
+	if err != nil {
+		return false, err
+	}
+	var created bool
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		var unitID *int
+		if ensureUnit {
+			units, err := s.units.List(ctx, domain.UnitFilter{}, domain.PageRequest{Limit: 1, Offset: 0})
+			if err != nil {
+				return err
+			}
+			if len(units.Items) > 0 {
+				id := units.Items[0].ID
+				unitID = &id
+			} else {
+				u, err := s.units.Create(ctx, domain.Unit{
+					UnitNumber: "B1-0802",
+					TowerBlock: domain.TowerB1,
+					Floor:      8,
+					Status:     domain.UnitOccupied,
+				})
+				if err != nil {
+					return err
+				}
+				unitID = &u.ID
+			}
+		}
+
+		prefix := "RES"
+		if role == domain.RoleAdmin || role == domain.RoleTechnician {
+			prefix = "STF"
+		}
+		id, err := s.profiles.NextID(ctx, prefix)
+		if err != nil {
+			return err
+		}
+		var resType *domain.ResidentType
+		if role == domain.RoleResident {
+			rt := domain.ResidentDepositMonthlyRent
+			resType = &rt
+		}
+		pr := domain.Profile{
+			ID:           id,
+			UnitID:       unitID,
+			FullName:     fullName,
+			PhoneNumber:  phone,
+			Role:         role,
+			ResidentType: resType,
+		}
+		if _, err := s.profiles.Create(ctx, pr); err != nil {
+			return err
+		}
+		if err := s.auth.Upsert(ctx, domain.AuthCredential{
+			ProfileID:    id,
+			Identifier:   identifier,
+			PasswordHash: hash,
+			UpdatedAt:    s.clock.Now(),
+		}); err != nil {
+			return err
+		}
+		created = true
+		return nil
+	})
+	return created, err
+}

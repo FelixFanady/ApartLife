@@ -9,14 +9,19 @@ export const roleLabel: Record<Role, string> = {
   technician: 'Teknisi',
 }
 
-type Session = { name: string; email: string; role: Role; unitId?: number | null }
+export type Session = {
+  id?: string
+  name: string
+  email: string
+  role: Role
+  unitId?: number | null
+  phoneNumber?: string
+}
 
 type AuthValue = {
   session: Session | null
-
   loginWithApi: (identifier: string, password: string) => Promise<void>
-
-  login: (s: Session) => void
+  updateSession: (patch: Partial<Session>) => void
   logout: () => Promise<void>
 }
 
@@ -32,34 +37,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const parsed = JSON.parse(raw) as Session
       if (parsed && VALID_ROLES.includes(parsed.role)) return parsed
     } catch {
-
+      localStorage.removeItem(KEY)
     }
-    localStorage.removeItem(KEY)
     return null
   })
 
-  const login = (s: Session) => {
+  const saveSession = (s: Session) => {
     localStorage.setItem(KEY, JSON.stringify(s))
     setSession(s)
   }
 
+  const updateSession = (patch: Partial<Session>) => {
+    setSession((prev) => {
+      if (!prev) return prev
+      const next = { ...prev, ...patch }
+      localStorage.setItem(KEY, JSON.stringify(next))
+      return next
+    })
+  }
+
   const loginWithApi = async (identifier: string, password: string) => {
-    const res = await loginApi(identifier, password)
-    setToken(res.token)
-    const s: Session = {
+    const res = await loginApi(identifier.trim(), password)
+    setToken(res.access_token)
+    saveSession({
+      id: res.profile.id,
       name: res.profile.full_name,
-      email: res.profile.email,
+      email: identifier.trim(),
       role: res.profile.role,
       unitId: res.profile.unit_id,
-    }
-    login(s)
+      phoneNumber: res.profile.phone_number,
+    })
   }
 
   const logout = async () => {
     try {
       await logoutApi()
     } catch {
-
+      // ignore server logout errors
     } finally {
       clearToken()
       localStorage.removeItem(KEY)
@@ -67,7 +81,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  return <AuthCtx.Provider value={{ session, login, loginWithApi, logout }}>{children}</AuthCtx.Provider>
+  return (
+    <AuthCtx.Provider value={{ session, loginWithApi, updateSession, logout }}>
+      {children}
+    </AuthCtx.Provider>
+  )
 }
 
 export function useAuth() {

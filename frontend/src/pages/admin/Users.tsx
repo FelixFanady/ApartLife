@@ -1,242 +1,218 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
+import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import {
-  Actions,
-  AdminLayout,
-  Cell,
-  DataTable,
-  KV,
-  Kpis,
-  PageHead,
-  SearchBox,
-  Section,
-  Segmented,
-  SelectField,
-  SidePanel,
-  Tabs,
-  TextField,
-  Toast,
-  ToggleRow,
-  Toolbar,
-  match,
-} from '@/components/AdminKit'
-import { roleLabel, type Role } from '@/auth/AuthContext'
-import { aUnits, aUsers, type AUser } from '@/data/admin'
-import { useApiProfiles } from '@/lib/hooks'
-import { createProfileApi, updateProfileApi, type ApiProfile } from '@/lib/api'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
+import { Select } from '@/components/Select'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonAdminTable } from '@/components/Skeleton'
+import { createProfileApi } from '@/lib/api'
+import { useApiProfiles, useApiUnits } from '@/lib/hooks'
 
-type Filter = 'all' | Role
-const roles: Role[] = ['resident', 'admin', 'technician']
-const initials = (n: string) => n.split(' ').map((w) => w[0]).slice(0, 2).join('')
+type RoleFilter = 'all' | 'admin' | 'resident' | 'technician'
+
+const roleTone: Record<string, 'info' | 'success' | 'warning'> = {
+  admin: 'info',
+  resident: 'success',
+  technician: 'warning',
+}
 
 export default function AdminUsers() {
-  const { data: apiProfiles, reload } = useApiProfiles()
+  const { data: apiProfiles, status: loadStatus, reload } = useApiProfiles()
+  const { data: apiUnits } = useApiUnits()
+  const { busy, toast, runWithLock } = useFeedback()
 
-  const apiList: AUser[] | null = apiProfiles && apiProfiles.length > 0
-    ? apiProfiles.map((p: ApiProfile): AUser => ({
-        id: p.id,
-        full_name: p.full_name,
-        email: p.email,
-        phone_number: p.phone_number ?? '',
-        role: p.role as Role,
-        unit: null,
-        resident_type: p.resident_type as 'owner' | 'tenant' | null,
-        active: p.is_active,
-      }))
-    : null
+  const users = apiProfiles ?? []
+  const units = apiUnits ?? []
 
-  const [localList, setLocalList] = useState<AUser[]>(aUsers)
-  const list = apiList ?? localList
-
-  useEffect(() => {
-    if (apiProfiles && apiProfiles.length > 0) {
-      setLocalList(apiProfiles.map((p: ApiProfile): AUser => ({
-        id: p.id,
-        full_name: p.full_name,
-        email: p.email,
-        phone_number: p.phone_number ?? '',
-        role: p.role as Role,
-        unit: null,
-        resident_type: p.resident_type as 'owner' | 'tenant' | null,
-        active: p.is_active,
-      })))
-    }
-  }, [apiProfiles])
+  const [role, setRole] = useState<RoleFilter>('all')
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
   const [selId, setSelId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [newRole, setNewRole] = useState<'admin' | 'resident' | 'technician'>('resident')
+  const [unitId, setUnitId] = useState('')
+  const [resType, setResType] = useState<'Deposit Only' | 'Deposit + Monthly Rent'>('Deposit + Monthly Rent')
+
   const close = useCallback(() => {
     setSelId(null)
-    setCreating(false)
+    setAdding(false)
   }, [])
 
   const rows = useMemo(
-    () => list.filter((u) => (filter === 'all' || u.role === filter) && match(q, u.full_name, u.email, u.unit, u.phone_number)),
-    [list, filter, q],
+    () =>
+      users.filter(
+        (u) =>
+          (role === 'all' || u.role === role) &&
+          (q.trim() === '' || u.full_name.toLowerCase().includes(q.trim().toLowerCase()) || (u.phone_number ?? '').includes(q.trim())),
+      ),
+    [users, role, q],
   )
-  const sel = list.find((u) => u.id === selId) ?? null
-  const count = (r: Filter) => (r === 'all' ? list.length : list.filter((u) => u.role === r).length)
 
-  const save = async (u: AUser) => {
-    try {
-      const isNew = !list.some((x) => x.id === u.id)
-      if (isNew) {
-        await createProfileApi({ full_name: u.full_name, email: u.email, password: 'ChangeMe123!', role: u.role, phone_number: u.phone_number })
-      } else {
-        await updateProfileApi(u.id, { full_name: u.full_name, role: u.role, phone_number: u.phone_number, is_active: u.active })
+  const sel = users.find((u) => u.id === selId) ?? null
+  const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u.unit_number])), [units])
+
+  if (loadStatus === 'loading' && !apiProfiles) return <SkeletonAdminTable cols={4} />
+
+  const createUser = async () => {
+    if (!fullName.trim() || !phone.trim()) return
+    await runWithLock(async () => {
+      try {
+        await createProfileApi({
+          full_name: fullName.trim(),
+          phone_number: phone.trim(),
+          role: newRole,
+          unit_id: newRole === 'resident' && unitId ? Number(unitId) : null,
+          email: email.trim(),
+          password,
+        })
+        reload()
+        setFullName('')
+        setPhone('')
+        setEmail('')
+        setPassword('')
+        setAdding(false)
+        toast(`Pengguna ${fullName.trim()} berhasil ditambahkan.`, 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menambahkan pengguna.', 'error')
       }
-      reload()
-      setToast(creating ? `Akun ${u.full_name} dibuat.` : `Akun ${u.full_name} diperbarui.`)
-    } catch {
-      setLocalList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
-      setToast(creating ? `Akun ${u.full_name} dibuat. Undangan login dikirim ke ${u.email}.` : `Akun ${u.full_name} diperbarui.`)
-    }
-    setCreating(false)
-    setSelId(u.id)
+    }, 'Menyimpan pengguna...')
   }
 
   return (
     <div className="adm">
       <PageHead
         title="Pengguna"
-        desc="Akun penghuni (owner/tenant), admin pengelola, dan teknisi"
+        desc="Kelola akun admin, penghuni, dan teknisi."
         action={
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={() => {
               setSelId(null)
-              setCreating(true)
+              setAdding(true)
             }}
           >
-            <Icon name="plus" size={18} /> Tambah pengguna
+            + Tambah pengguna
           </button>
         }
       />
-      <Kpis
+
+      <SummaryStrip
         items={[
-          { label: 'Total akun', value: list.length },
-          { label: 'Penghuni', value: count('resident'), sub: `${list.filter((u) => u.role === 'resident' && u.resident_type === 'tenant').length} penyewa` },
-          { label: 'Staf', value: list.length - count('resident'), sub: `${count('admin')} admin · ${count('technician')} teknisi` },
-          { label: 'Nonaktif', value: list.filter((u) => !u.active).length, tone: 'warning' },
+          { label: 'Total akun', value: users.length },
+          { label: 'Penghuni', value: users.filter((u) => u.role === 'resident').length },
+          { label: 'Admin & Teknisi', value: users.filter((u) => u.role !== 'resident').length },
         ]}
       />
-      <Toast text={toast} onClose={() => setToast(null)} />
 
-      <AdminLayout panelOpen={!!sel || creating}>
+      <AdminLayout panelOpen={!!sel || adding}>
         <div className="adm-main">
-          <Toolbar>
-            <SearchBox value={q} onChange={setQ} placeholder="Cari nama, email, unit, atau telepon" />
-          </Toolbar>
-          <Tabs value={filter} onChange={setFilter} items={(['all', ...roles] as Filter[]).map((r) => ({ value: r, label: r === 'all' ? 'Semua' : roleLabel[r], count: count(r) }))} />
-          <DataTable
-            rows={rows}
-            selectedId={selId}
-            onRow={(u) => {
-              setCreating(false)
-              setSelId(selId === u.id ? null : u.id)
-            }}
-            cols={[
-              {
-                label: 'Nama',
-                render: (u) => (
-                  <div className="who">
-                    <span className="avatar sm">{initials(u.full_name)}</span>
-                    <Cell main={u.full_name} sub={u.resident_type ? (u.resident_type === 'owner' ? 'Owner' : 'Tenant') : u.email} />
-                  </div>
-                ),
-              },
-              { label: 'Telepon', render: (u) => u.phone_number },
-              { label: 'Role', render: (u) => roleLabel[u.role] },
-              { label: 'Unit', render: (u) => u.unit ?? <span className="text-muted">-</span> },
-              { label: 'Status', render: (u) => <Badge tone={u.active ? 'success' : 'neutral'}>{u.active ? 'Aktif' : 'Nonaktif'}</Badge> },
-            ]}
-            mobile={(u) => ({
-              title: u.full_name,
-              sub: `${roleLabel[u.role]}${u.unit ? ` · ${u.unit}` : ''}`,
-              end: <Badge tone={u.active ? 'success' : 'neutral'}>{u.active ? 'Aktif' : 'Nonaktif'}</Badge>,
-            })}
-          />
+          <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <Tabs
+              value={role}
+              onChange={setRole}
+              items={[
+                { value: 'all', label: 'Semua', count: users.length },
+                { value: 'resident', label: 'Penghuni', count: users.filter((u) => u.role === 'resident').length },
+                { value: 'technician', label: 'Teknisi', count: users.filter((u) => u.role === 'technician').length },
+                { value: 'admin', label: 'Admin', count: users.filter((u) => u.role === 'admin').length },
+              ]}
+            />
+            <SearchBox value={q} onChange={setQ} placeholder="Cari nama atau telepon..." />
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState icon="users" title="Tidak ada pengguna" text="Belum ada data pengguna yang sesuai." />
+          ) : (
+            <DataTable
+              rows={rows}
+              selectedId={selId}
+              onRow={(u) => {
+                setAdding(false)
+                setSelId(selId === u.id ? null : u.id)
+              }}
+              cols={[
+                { label: 'Nama', render: (u) => <b>{u.full_name}</b> },
+                { label: 'Role', render: (u) => <Badge tone={roleTone[u.role] ?? 'neutral'}>{u.role}</Badge> },
+                { label: 'Unit', render: (u) => (u.unit_id ? unitMap.get(u.unit_id) ?? `#${u.unit_id}` : '-') },
+                { label: 'Telepon', render: (u) => u.phone_number },
+              ]}
+              mobile={(u) => ({
+                title: <b>{u.full_name}</b>,
+                sub: `${u.phone_number}${u.unit_id ? ` · ${unitMap.get(u.unit_id) ?? `#${u.unit_id}`}` : ''}`,
+                end: <Badge tone={roleTone[u.role] ?? 'neutral'}>{u.role}</Badge>,
+              })}
+            />
+          )}
         </div>
 
-        <SidePanel open={!!sel || creating} onClose={close} title={creating ? 'Tambah pengguna' : sel?.full_name ?? ''} sub={creating ? 'Akun login dibuat lewat Supabase Auth' : sel?.email}>
-          <UserForm key={creating ? 'new' : selId ?? ''} user={creating ? null : sel} onSave={(u) => void save(u)} />
+        <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Tambah pengguna' : sel?.full_name ?? ''}>
+          {adding ? (
+            <div className="stack">
+              <TextField label="Nama lengkap" value={fullName} onChange={setFullName} placeholder="Nama lengkap" />
+              <TextField label="No. telepon" value={phone} onChange={setPhone} placeholder="0812..." />
+              <div className="field">
+                <span className="field-label">Role</span>
+                <Select
+                  value={newRole}
+                  onChange={(v) => setNewRole(v as 'admin' | 'resident' | 'technician')}
+                  options={[
+                    { value: 'resident', label: 'Penghuni' },
+                    { value: 'technician', label: 'Teknisi' },
+                    { value: 'admin', label: 'Admin' },
+                  ]}
+                />
+              </div>
+              {newRole === 'resident' && (
+                <>
+                  <div className="field">
+                    <span className="field-label">Unit</span>
+                    <Select
+                      value={unitId}
+                      onChange={setUnitId}
+                      placeholder="Pilih unit..."
+                      options={units.map((u) => ({ value: String(u.id), label: `${u.unit_number} (Tower ${u.tower_block})` }))}
+                    />
+                  </div>
+                  <div className="field">
+                    <span className="field-label">Tipe penghuni</span>
+                    <Select
+                      value={resType}
+                      onChange={(v) => setResType(v as 'Deposit Only' | 'Deposit + Monthly Rent')}
+                      options={[
+                        { value: 'Deposit + Monthly Rent', label: 'Deposit + Monthly Rent' },
+                        { value: 'Deposit Only', label: 'Deposit Only' },
+                      ]}
+                    />
+                  </div>
+                </>
+              )}
+              <TextField label="Email login (opsional)" type="email" value={email} onChange={setEmail} placeholder="user@hunianhub.id" />
+              <TextField label="Password login (opsional)" type="password" value={password} onChange={setPassword} placeholder="Min. 8 karakter" />
+              <Actions>
+                <button className="btn btn-primary btn-block" disabled={busy || !fullName.trim() || !phone.trim()} onClick={() => void createUser()}>
+                  {busy ? 'Menyimpan...' : 'Simpan pengguna'}
+                </button>
+              </Actions>
+            </div>
+          ) : sel ? (
+            <Section title="Profil pengguna">
+              <KV
+                items={[
+                  ['ID', sel.id],
+                  ['Nama', sel.full_name],
+                  ['Role', <Badge key="r" tone={roleTone[sel.role] ?? 'neutral'}>{sel.role}</Badge>],
+                  ['Telepon', sel.phone_number],
+                  ['Unit', sel.unit_id ? unitMap.get(sel.unit_id) ?? `#${sel.unit_id}` : '-'],
+                  ['Tipe', sel.resident_type ?? '-'],
+                ]}
+              />
+            </Section>
+          ) : null}
         </SidePanel>
       </AdminLayout>
     </div>
-  )
-}
-
-function UserForm({ user, onSave }: { user: AUser | null; onSave: (u: AUser) => void }) {
-  const [name, setName] = useState(user?.full_name ?? '')
-  const [email, setEmail] = useState(user?.email ?? '')
-  const [phone, setPhone] = useState(user?.phone_number ?? '')
-  const [role, setRole] = useState<Role>(user?.role ?? 'resident')
-  const [unit, setUnit] = useState(user?.unit ?? aUnits[0].unit_number)
-  const [type, setType] = useState<'owner' | 'tenant'>(user?.resident_type ?? 'owner')
-  const [active, setActive] = useState(user?.active ?? true)
-
-  const valid = name.trim().length >= 3 && /^\S+@\S+\.\S+$/.test(email) && phone.replace(/\D/g, '').length >= 9
-
-  return (
-    <>
-      {user && (
-        <KV
-          items={[
-            ['Role', roleLabel[user.role]],
-            ['Unit', user.unit ?? '-'],
-            ['Telepon', user.phone_number],
-          ]}
-        />
-      )}
-      <Section title={user ? 'Ubah akun' : 'Data akun'}>
-        <TextField label="Nama lengkap" icon="user" value={name} onChange={setName} maxLength={150} />
-        <TextField label="Email (Auth)" icon="mail" type="email" value={email} onChange={setEmail} placeholder="nama@email.com" />
-        <TextField label="Nomor telepon" icon="phone" type="tel" value={phone} onChange={setPhone} maxLength={20} />
-        <SelectField label="Role" value={role} onChange={(v) => setRole(v as Role)} options={roles.map((r) => ({ value: r, label: roleLabel[r] }))} />
-        {role === 'resident' && (
-          <>
-            <SelectField
-              label="Unit"
-              value={unit}
-              onChange={setUnit}
-              options={[...aUnits].sort((a, b) => a.unit_number.localeCompare(b.unit_number)).map((u) => ({ value: u.unit_number, label: `${u.unit_number} · Tower ${u.tower_block}` }))}
-            />
-            <Segmented
-              label="Jenis penghuni"
-              value={type}
-              onChange={setType}
-              options={[
-                { value: 'owner', label: 'Pemilik (Owner)' },
-                { value: 'tenant', label: 'Penyewa (Tenant)' },
-              ]}
-            />
-          </>
-        )}
-        <ToggleRow label="Akun aktif" sub="Akun nonaktif tidak bisa login" on={active} onChange={setActive} />
-      </Section>
-      <Actions>
-        <button
-          className="btn btn-primary"
-          disabled={!valid}
-          onClick={() =>
-            onSave({
-              id: user?.id ?? `usr-${Date.now()}`,
-              full_name: name.trim(),
-              email: email.trim(),
-              phone_number: phone.trim(),
-              role,
-              unit: role === 'resident' ? unit : null,
-              resident_type: role === 'resident' ? type : null,
-              active,
-            })
-          }
-        >
-          {user ? 'Simpan perubahan' : 'Buat akun'}
-        </button>
-      </Actions>
-    </>
   )
 }

@@ -42,17 +42,33 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     let code = 'UNKNOWN'
     let message = res.statusText
     try {
-      const err = (await res.json()) as { code?: string; message?: string }
-      code = err.code ?? code
-      message = err.message ?? message
+      const json = (await res.json()) as {
+        code?: string
+        message?: string
+        error?: { code?: string; message?: string }
+      }
+      code = json.error?.code ?? json.code ?? code
+      message = json.error?.message ?? json.message ?? message
     } catch {
-
+      // ignore non-json error body
     }
     throw new ApiError(res.status, code, message)
   }
 
   if (res.status === 204) return undefined as T
-  return res.json() as Promise<T>
+  const json = (await res.json()) as { data?: unknown; meta?: { total?: number; limit?: number; offset?: number } }
+  if (json && typeof json === 'object' && 'meta' in json && json.meta) {
+    return {
+      items: Array.isArray(json.data) ? json.data : [],
+      total: json.meta.total ?? 0,
+      page: 1,
+      page_size: json.meta.limit ?? 20,
+    } as T
+  }
+  if (json && typeof json === 'object' && 'data' in json) {
+    return json.data as T
+  }
+  return json as T
 }
 
 export const api = {
@@ -64,23 +80,29 @@ export const api = {
 }
 
 export type LoginResponse = {
-  token: string
+  access_token: string
+  expires_at?: string
   profile: {
     id: string
     full_name: string
-    email: string
+    phone_number?: string
     role: 'admin' | 'resident' | 'technician'
     unit_id?: number | null
+    resident_type?: string | null
   }
 }
 
 export type MeResponse = {
-  id: string
-  full_name: string
-  email: string
-  role: 'admin' | 'resident' | 'technician'
-  unit_id?: number | null
-  phone_number?: string | null
+  profile: {
+    id: string
+    full_name: string
+    phone_number: string
+    role: 'admin' | 'resident' | 'technician'
+    unit_id?: number | null
+    resident_type?: string | null
+  }
+  unit?: ApiUnit | null
+  access_cards?: ApiAccessCard[]
 }
 
 export type PageResponse<T> = {
@@ -100,6 +122,14 @@ export async function logoutApi(): Promise<void> {
 
 export async function meApi(): Promise<MeResponse> {
   return api.get<MeResponse>('/api/v1/me')
+}
+
+export async function updateMeApi(body: { full_name?: string; phone_number?: string }) {
+  return api.patch<MeResponse['profile']>('/api/v1/me', body)
+}
+
+export async function changePasswordApi(body: { current_password: string; new_password: string }) {
+  return api.post<{ updated: boolean }>('/api/v1/me/password', body)
 }
 
 export type ApiInvoice = {

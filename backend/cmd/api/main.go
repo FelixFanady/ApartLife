@@ -76,6 +76,24 @@ func run(log *slog.Logger) error {
 		if created {
 			log.Info("bootstrap admin created", "identifier", cfg.BootstrapAdminEmail)
 		}
+		demoAccounts := []struct {
+			email, password, name, phone string
+			role                         domain.Role
+			ensureUnit                   bool
+		}{
+			{"admin@hunianhub.id", "Admin123!", "Felix", "081200000001", domain.RoleAdmin, false},
+			{"budi.santoso@hunianhub.id", "Resident123!", "Budi Santoso", "081200000002", domain.RoleResident, true},
+			{"andi.pratama@hunianhub.id", "Tech123!", "Andi Pratama", "081200000003", domain.RoleTechnician, false},
+		}
+		for _, a := range demoAccounts {
+			ok, err := authSvc.BootstrapAccount(ctx, a.email, a.password, a.name, a.phone, a.role, a.ensureUnit)
+			if err != nil {
+				return err
+			}
+			if ok {
+				log.Info("demo account created", "identifier", a.email, "role", a.role)
+			}
+		}
 	}
 
 	srv := &http.Server{

@@ -1,212 +1,176 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
+import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import { Actions, AdminLayout, Cell, DataTable, KV, Kpis, PageHead, SearchBox, Section, Segmented, SelectField, SidePanel, Tabs, TextArea, Toast, Toolbar, fmtDate, match } from '@/components/AdminKit'
-import { ticketStatus } from '@/data/mock'
-import { priorityInfo, ticketCategory } from '@/data/resident'
-import { aTickets, technicians, type ATicket } from '@/data/admin'
-import { useApiTicketsAll, useApiProfiles, apiAssignTicket, apiUpdateTicketStatus } from '@/lib/hooks'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, fmtDate, match } from '@/components/AdminKit'
+import { Select } from '@/components/Select'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonAdminTable } from '@/components/Skeleton'
+import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
+import { apiAssignTicket, apiUpdateTicketStatus, useApiProfiles, useApiTicketsAll } from '@/lib/hooks'
 
-type Filter = 'all' | 'unassigned' | ATicket['status']
-const prioRank = { urgent: 0, high: 1, medium: 2, low: 3 }
+type StatusFilter = 'all' | 'open' | 'assigned' | 'in_progress' | 'resolved'
 
 export default function AdminMaintenance() {
-  const { data: apiTickets, reload } = useApiTicketsAll()
-  const { data: apiProfiles } = useApiProfiles({ role: 'technician' })
+  const { data: apiTickets, status: loadStatus, reload } = useApiTicketsAll()
+  const { data: apiTechs } = useApiProfiles({ role: 'technician' })
+  const { busy, toast, runWithLock } = useFeedback()
 
-  const techList = apiProfiles && apiProfiles.length > 0
-    ? apiProfiles.map((p) => p.full_name)
-    : technicians
+  const tickets = apiTickets ?? []
+  const technicians = apiTechs ?? []
 
-  const apiList: ATicket[] | null = apiTickets && apiTickets.length > 0
-    ? apiTickets.map((t) => ({
-        id: t.id,
-        title: t.title,
-        category: t.category,
-        priority: t.priority as ATicket['priority'],
-        status: t.status as ATicket['status'],
-        location: t.location ?? '-',
-        reporter: '-',
-        technician: t.technician_name ?? null,
-        created_at: t.created_at.slice(0, 10),
-        resolved_at: t.resolved_at?.slice(0, 10),
-        description: t.description,
-        resolution_notes: t.resolution_notes ?? undefined,
-      }))
-    : null
-
-  const [localList, setLocalList] = useState<ATicket[]>(aTickets)
-  const list = apiList ?? localList
-
-  useEffect(() => {
-    if (apiTickets && apiTickets.length > 0) {
-      setLocalList(apiTickets.map((t) => ({
-        id: t.id, title: t.title, category: t.category,
-        priority: t.priority as ATicket['priority'], status: t.status as ATicket['status'],
-        location: t.location ?? '-', reporter: '-', technician: t.technician_name ?? null,
-        created_at: t.created_at.slice(0, 10), resolved_at: t.resolved_at?.slice(0, 10),
-        description: t.description, resolution_notes: t.resolution_notes ?? undefined,
-      })))
-    }
-  }, [apiTickets])
+  const [status, setStatus] = useState<StatusFilter>('all')
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
   const [selId, setSelId] = useState<string | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
+  const [techId, setTechId] = useState('')
+
   const close = useCallback(() => setSelId(null), [])
 
-  const inF = (t: ATicket, f: Filter) => (f === 'all' ? true : f === 'unassigned' ? t.status === 'open' : t.status === f)
   const rows = useMemo(
     () =>
-      list
-        .filter((t) => inF(t, filter) && match(q, t.title, t.location, t.reporter, t.technician))
-        .sort((a, b) => Number(a.status === 'closed') - Number(b.status === 'closed') || prioRank[a.priority] - prioRank[b.priority]),
-    [list, filter, q],
+      tickets.filter(
+        (t) =>
+          (status === 'all' || t.status === status) &&
+          match(q, t.title, t.location ?? '', t.technician_name ?? '', t.id),
+      ),
+    [tickets, status, q],
   )
-  const sel = list.find((t) => t.id === selId) ?? null
-  const count = (f: Filter) => list.filter((t) => inF(t, f)).length
-  const load = (name: string) => list.filter((t) => t.technician === name && ['assigned', 'in_progress'].includes(t.status)).length
 
-  const update = async (t: ATicket, msg: string) => {
-    try {
-      const orig = list.find((x) => x.id === t.id)
-      if (orig && orig.technician !== t.technician && t.technician) {
-        const techProfile = apiProfiles?.find((p) => p.full_name === t.technician)
-        if (techProfile) await apiAssignTicket(t.id, techProfile.id)
+  const sel = tickets.find((t) => t.id === selId) ?? null
+
+  if (loadStatus === 'loading' && !apiTickets) return <SkeletonAdminTable cols={5} />
+
+  const assign = async () => {
+    if (!sel || !techId) return
+    await runWithLock(async () => {
+      try {
+        await apiAssignTicket(sel.id, techId)
+        reload()
+        setTechId('')
+        toast('Teknisi berhasil ditugaskan.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menugaskan teknisi.', 'error')
       }
-      if (orig && orig.status !== t.status) {
-        await apiUpdateTicketStatus(t.id, t.status, t.resolution_notes)
+    }, 'Menugaskan teknisi...')
+  }
+
+  const closeTicket = async (id: string) => {
+    await runWithLock(async () => {
+      try {
+        await apiUpdateTicketStatus(id, 'closed')
+        reload()
+        toast('Tiket ditutup.', 'info')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menutup tiket.', 'error')
       }
-      reload()
-    } catch {
-      setLocalList((l) => l.map((x) => (x.id === t.id ? t : x)))
-    }
-    setToast(msg)
+    }, 'Menutup tiket...')
   }
 
   return (
     <div className="adm">
-      <PageHead title="Maintenance" desc="Laporan kerusakan unit dan area publik" />
-      <Kpis
+      <PageHead title="Maintenance" desc="Kelola laporan kerusakan dan penugasan teknisi." />
+
+      <SummaryStrip
         items={[
-          { label: 'Belum ditugaskan', value: count('unassigned'), tone: count('unassigned') ? 'danger' : undefined, sub: `${list.filter((t) => t.status === 'open' && t.priority === 'urgent').length} darurat` },
-          { label: 'Ditugaskan', value: count('assigned') },
-          { label: 'Dikerjakan', value: count('in_progress'), tone: 'warning' },
-          { label: 'Selesai bulan ini', value: count('resolved') + count('closed'), tone: 'success' },
+          { label: 'Total tiket', value: tickets.length },
+          { label: 'Menunggu teknisi', value: tickets.filter((t) => t.status === 'open').length },
+          { label: 'Dalam pengerjaan', value: tickets.filter((t) => t.status === 'assigned' || t.status === 'in_progress').length },
         ]}
       />
-      <Toast text={toast} onClose={() => setToast(null)} />
 
       <AdminLayout panelOpen={!!sel}>
         <div className="adm-main">
-          <Toolbar>
-            <SearchBox value={q} onChange={setQ} placeholder="Cari judul, lokasi, pelapor, atau teknisi" />
-          </Toolbar>
-          <Tabs
-            value={filter}
-            onChange={setFilter}
-            items={(
-              [
-                ['all', 'Semua'],
-                ['unassigned', 'Belum ditugaskan'],
-                ['assigned', 'Ditugaskan'],
-                ['in_progress', 'Dikerjakan'],
-                ['resolved', 'Selesai'],
-                ['closed', 'Ditutup'],
-              ] as [Filter, string][]
-            ).map(([value, label]) => ({ value, label, count: count(value) }))}
-          />
-          <DataTable
-            rows={rows}
-            selectedId={selId}
-            onRow={(t) => setSelId(selId === t.id ? null : t.id)}
-            cols={[
-              { label: 'Laporan', render: (t) => <Cell main={t.title} sub={`${ticketCategory[t.category].label} · ${fmtDate(t.created_at)}`} /> },
-              { label: 'Lokasi', render: (t) => <Cell main={t.location} sub={t.reporter} /> },
-              { label: 'Prioritas', render: (t) => <Badge tone={priorityInfo[t.priority].tone} pill>{priorityInfo[t.priority].label}</Badge> },
-              { label: 'Teknisi', render: (t) => t.technician ?? <span className="due-danger">Belum ada</span> },
-              { label: 'Status', render: (t) => <Badge tone={ticketStatus[t.status].tone}>{ticketStatus[t.status].label}</Badge> },
-            ]}
-            mobile={(t) => ({
-              title: t.title,
-              sub: `${t.location} · ${t.technician ?? 'Belum ditugaskan'}`,
-              end: (
-                <>
-                  <Badge tone={ticketStatus[t.status].tone}>{ticketStatus[t.status].label}</Badge>
-                  <Badge tone={priorityInfo[t.priority].tone} pill>{priorityInfo[t.priority].label}</Badge>
-                </>
-              ),
-            })}
-          />
+          <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <Tabs
+              value={status}
+              onChange={setStatus}
+              items={[
+                { value: 'all', label: 'Semua', count: tickets.length },
+                { value: 'open', label: 'Baru', count: tickets.filter((t) => t.status === 'open').length },
+                { value: 'assigned', label: 'Ditugaskan', count: tickets.filter((t) => t.status === 'assigned').length },
+                { value: 'in_progress', label: 'Dikerjakan', count: tickets.filter((t) => t.status === 'in_progress').length },
+                { value: 'resolved', label: 'Selesai', count: tickets.filter((t) => t.status === 'resolved').length },
+              ]}
+            />
+            <SearchBox value={q} onChange={setQ} placeholder="Cari judul, lokasi, atau teknisi..." />
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState icon="wrench" title="Tidak ada tiket" text="Laporan kerusakan dari penghuni akan tampil di sini." />
+          ) : (
+            <DataTable
+              rows={rows}
+              selectedId={selId}
+              onRow={(t) => {
+                setSelId(selId === t.id ? null : t.id)
+                setTechId(t.assigned_technician_id ?? '')
+              }}
+              cols={[
+                { label: 'Judul', render: (t) => <b>{t.title}</b> },
+                { label: 'Lokasi', render: (t) => t.location ?? '-' },
+                { label: 'Prioritas', render: (t) => <Badge tone={(priorityInfo[t.priority] ?? priorityInfo.medium).tone}>{(priorityInfo[t.priority] ?? priorityInfo.medium).label}</Badge> },
+                { label: 'Teknisi', render: (t) => t.technician_name ?? '-' },
+                { label: 'Status', render: (t) => <Badge tone={(ticketStatus[t.status] ?? { tone: 'neutral' as const }).tone}>{(ticketStatus[t.status] ?? { label: t.status }).label}</Badge> },
+              ]}
+              mobile={(t) => ({
+                title: <b>{t.title}</b>,
+                sub: `${t.location ?? '-'} · ${t.technician_name ?? 'Belum ada teknisi'}`,
+                end: <Badge tone={(ticketStatus[t.status] ?? { tone: 'neutral' as const }).tone}>{(ticketStatus[t.status] ?? { label: t.status }).label}</Badge>,
+              })}
+            />
+          )}
         </div>
 
-        <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.location} · dilaporkan ${sel.reporter}` : undefined}>
-          {sel && <TicketDetail key={sel.id} t={sel} load={load} techList={techList} onUpdate={(t, msg) => void update(t, msg)} />}
+        <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.id} · ${fmtDate(sel.created_at.slice(0, 10))}` : undefined}>
+          {sel && (
+            <div className="stack">
+              <Section title="Detail laporan">
+                <div className="quote">{sel.description}</div>
+                <KV
+                  items={[
+                    ['Lokasi', sel.location ?? '-'],
+                    ['Kategori', (ticketCategory[sel.category] ?? ticketCategory['no issue']).label],
+                    ['Prioritas', <Badge key="p" tone={(priorityInfo[sel.priority] ?? priorityInfo.medium).tone}>{(priorityInfo[sel.priority] ?? priorityInfo.medium).label}</Badge>],
+                    ['Status', <Badge key="s" tone={(ticketStatus[sel.status] ?? { tone: 'neutral' as const }).tone}>{(ticketStatus[sel.status] ?? { label: sel.status }).label}</Badge>],
+                    ['Teknisi', sel.technician_name ?? 'Belum ditugaskan'],
+                  ]}
+                />
+              </Section>
+
+              {(sel.status === 'open' || sel.status === 'assigned') && (
+                <Section title="Tugaskan teknisi">
+                  <div className="field">
+                    <span className="field-label">Pilih teknisi</span>
+                    <Select
+                      value={techId}
+                      onChange={setTechId}
+                      placeholder="Pilih teknisi..."
+                      options={technicians.map((t) => ({ value: t.id, label: t.full_name }))}
+                    />
+                  </div>
+                  <Actions>
+                    <button className="btn btn-primary btn-block" disabled={busy || !techId} onClick={() => void assign()}>
+                      {busy ? 'Menugaskan...' : 'Simpan penugasan'}
+                    </button>
+                  </Actions>
+                </Section>
+              )}
+
+              {sel.resolution_notes && (
+                <Section title="Catatan teknisi">
+                  <div className="quote good">{sel.resolution_notes}</div>
+                </Section>
+              )}
+
+              {sel.status === 'resolved' && (
+                <Actions>
+                  <button className="btn btn-soft btn-block" disabled={busy} onClick={() => void closeTicket(sel.id)}>
+                    {busy ? 'Memproses...' : 'Tutup tiket'}
+                  </button>
+                </Actions>
+              )}
+            </div>
+          )}
         </SidePanel>
       </AdminLayout>
     </div>
-  )
-}
-
-function TicketDetail({ t, load, techList, onUpdate }: { t: ATicket; load: (n: string) => number; techList: string[]; onUpdate: (t: ATicket, msg: string) => void }) {
-  const [tech, setTech] = useState(t.technician ?? [...techList].sort((a, b) => load(a) - load(b))[0])
-  const [prio, setPrio] = useState<ATicket['priority']>(t.priority)
-  const [notes, setNotes] = useState('')
-
-  return (
-    <>
-      <div className="quote">{t.description}</div>
-      <div className="proof" style={{ height: 120 }}>
-        <Icon name="search" size={22} />
-        Foto kerusakan dari pelapor
-      </div>
-      <KV
-        items={[
-          ['Kategori', ticketCategory[t.category].label],
-          ['Dilaporkan', fmtDate(t.created_at)],
-          ...(t.resolved_at ? ([['Selesai', fmtDate(t.resolved_at)]] as [string, string][]) : []),
-          ['Status', <Badge key="s" tone={ticketStatus[t.status].tone}>{ticketStatus[t.status].label}</Badge>],
-          ['Teknisi', t.technician ?? 'Belum ada'],
-        ]}
-      />
-      {t.resolution_notes && <div className="quote good"><b>Catatan teknisi:</b> {t.resolution_notes}</div>}
-
-      {['open', 'assigned'].includes(t.status) && (
-        <Section title={t.status === 'open' ? 'Tugaskan teknisi' : 'Ganti teknisi'}>
-          <SelectField label="Teknisi" value={tech} onChange={setTech} options={techList.map((n) => ({ value: n, label: `${n} · ${load(n)} tugas aktif` }))} />
-          <Segmented label="Prioritas" value={prio} onChange={setPrio} options={(Object.keys(priorityInfo) as ATicket['priority'][]).map((p) => ({ value: p, label: priorityInfo[p].label }))} />
-          <Actions>
-            <button className="btn btn-primary" onClick={() => onUpdate({ ...t, technician: tech, priority: prio, status: 'assigned' }, `${t.title} ditugaskan ke ${tech}.`)}>
-              {t.status === 'open' ? 'Tugaskan' : 'Simpan'}
-            </button>
-          </Actions>
-        </Section>
-      )}
-
-      {t.status === 'resolved' && (
-        <Section title="Tutup tiket">
-          <div className="text-sm text-muted">Pastikan pelapor sudah mengonfirmasi perbaikan.</div>
-          <Actions>
-            <button className="btn btn-primary" onClick={() => onUpdate({ ...t, status: 'closed' }, 'Tiket ditutup.')}>
-              Tutup tiket
-            </button>
-            <button className="btn btn-ghost" onClick={() => onUpdate({ ...t, status: 'in_progress' }, 'Tiket dibuka lagi untuk teknisi.')}>
-              Buka lagi
-            </button>
-          </Actions>
-        </Section>
-      )}
-
-      {t.status === 'in_progress' && (
-        <Section title="Catatan admin">
-          <TextArea label="Catatan untuk teknisi" value={notes} onChange={setNotes} maxLength={200} />
-          <Actions>
-            <button className="btn btn-soft" disabled={notes.trim().length < 3} onClick={() => onUpdate(t, `Catatan dikirim ke ${t.technician}.`)}>
-              Kirim catatan
-            </button>
-          </Actions>
-        </Section>
-      )}
-    </>
   )
 }

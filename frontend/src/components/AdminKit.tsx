@@ -1,5 +1,6 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from './Icon'
+import { Select } from './Select'
 import { Toggle } from './ui'
 import { EmptyState, isMobile } from './PageKit'
 import '@/styles/admin.css'
@@ -21,6 +22,8 @@ export function Kpis({ items }: { items: Kpi[] }) {
     </div>
   )
 }
+
+export const SummaryStrip = Kpis
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[] }) {
   return (
@@ -64,7 +67,7 @@ export function Cell({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
   )
 }
 
-export function DataTable<T extends { id: string }>({
+export function DataTable<T extends { id: string | number }>({
   rows,
   cols,
   onRow,
@@ -75,7 +78,7 @@ export function DataTable<T extends { id: string }>({
   rows: T[]
   cols: Col<T>[]
   onRow?: (r: T) => void
-  selectedId?: string | null
+  selectedId?: string | number | null
   mobile: (r: T) => { title: ReactNode; sub?: ReactNode; end?: ReactNode }
   emptyText?: string
 }) {
@@ -172,20 +175,11 @@ export function SidePanel({ open, onClose, title, sub, children }: { open: boole
 
 export function SelectField({ label, value, onChange, options, hint }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; hint?: string }) {
   return (
-    <label className="field">
+    <div className="field">
       <span className="field-label">{label}</span>
-      <span className="input">
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <Icon name="chevronDown" size={16} />
-      </span>
+      <Select value={value} onChange={onChange} options={options} />
       {hint && <span className="text-xs text-muted">{hint}</span>}
-    </label>
+    </div>
   )
 }
 

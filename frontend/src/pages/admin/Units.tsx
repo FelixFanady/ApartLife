@@ -1,259 +1,193 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
-import { Badge, rupiah } from '@/components/ui'
-import {
-  Actions,
-  AdminLayout,
-  Cell,
-  DataTable,
-  KV,
-  Kpis,
-  PageHead,
-  SearchBox,
-  Section,
-  Segmented,
-  SelectField,
-  SidePanel,
-  Tabs,
-  TextField,
-  Toast,
-  Toolbar,
-  match,
-} from '@/components/AdminKit'
-import { aCards, aInvoices, aUnits, aUsers, towers, unitStatus, type AUnit } from '@/data/admin'
-import { useApiUnits } from '@/lib/hooks'
+import { useCallback, useMemo, useState } from 'react'
+import { Badge } from '@/components/ui'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
+import { Select } from '@/components/Select'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonAdminTable } from '@/components/Skeleton'
+import { towers } from '@/lib/constants'
 import { createUnitApi, updateUnitApi, type ApiUnit } from '@/lib/api'
+import { useApiUnits } from '@/lib/hooks'
 
-type Filter = 'all' | AUnit['status']
+type TowerFilter = 'all' | 'B1' | 'B2' | 'B3'
 
-export default function AdminUnits() {
-  const { data: apiUnits, reload } = useApiUnits()
+export default function Units() {
+  const { data: apiUnits, status: loadStatus, reload } = useApiUnits()
+  const { busy, toast, runWithLock } = useFeedback()
+  const units = apiUnits ?? []
 
-  const apiList: AUnit[] | null = apiUnits && apiUnits.length > 0
-    ? apiUnits.map((u: ApiUnit): AUnit => ({
-        id: String(u.id),
-        unit_number: u.unit_number,
-        tower_block: u.tower_block,
-        floor: u.floor,
-        status: u.status as AUnit['status'],
-        resident: null,
-        resident_type: null,
-      }))
-    : null
-
-  const [localList, setLocalList] = useState<AUnit[]>(aUnits)
-  const list = apiList ?? localList
-
-  useEffect(() => {
-    if (apiUnits && apiUnits.length > 0) {
-      setLocalList(apiUnits.map((u: ApiUnit): AUnit => ({
-        id: String(u.id),
-        unit_number: u.unit_number,
-        tower_block: u.tower_block,
-        floor: u.floor,
-        status: u.status as AUnit['status'],
-        resident: null,
-        resident_type: null,
-      })))
-    }
-  }, [apiUnits])
+  const [tower, setTower] = useState<TowerFilter>('all')
   const [q, setQ] = useState('')
-  const [tower, setTower] = useState('all')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [selId, setSelId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [selId, setSelId] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const [newNum, setNewNum] = useState('')
+  const [newTower, setNewTower] = useState<'B1' | 'B2' | 'B3'>('B1')
+  const [newFloor, setNewFloor] = useState('1')
+
   const close = useCallback(() => {
     setSelId(null)
-    setCreating(false)
+    setAdding(false)
   }, [])
 
   const rows = useMemo(
     () =>
-      list
-        .filter((u) => (filter === 'all' || u.status === filter) && (tower === 'all' || u.tower_block === tower) && match(q, u.unit_number, u.resident, u.tower_block))
-        .sort((a, b) => a.unit_number.localeCompare(b.unit_number)),
-    [list, filter, tower, q],
+      units.filter(
+        (u) =>
+          (tower === 'all' || u.tower_block === tower) &&
+          (q.trim() === '' || u.unit_number.toLowerCase().includes(q.trim().toLowerCase()) || u.tower_block.toLowerCase().includes(q.trim().toLowerCase())),
+      ),
+    [units, tower, q],
   )
-  const sel = list.find((u) => u.id === selId) ?? null
-  const count = (s: Filter) => (s === 'all' ? list.length : list.filter((u) => u.status === s).length)
-  const occ = Math.round((count('occupied') / list.length) * 100)
 
-  const open = (u: AUnit) => {
-    setCreating(false)
-    setSelId(selId === u.id ? null : u.id)
-  }
-  const save = async (u: AUnit) => {
-    try {
-      const isNew = !list.some((x) => x.id === u.id)
-      if (isNew) {
-        await createUnitApi({ unit_number: u.unit_number, tower_block: u.tower_block, floor: u.floor, status: u.status })
-      } else {
-        await updateUnitApi(Number(u.id), { unit_number: u.unit_number, tower_block: u.tower_block, floor: u.floor, status: u.status })
+  const sel = units.find((u) => u.id === selId) ?? null
+  const occupied = units.filter((u) => u.status === 'occupied').length
+
+  if (loadStatus === 'loading' && !apiUnits) return <SkeletonAdminTable cols={4} />
+
+  const toggleStatus = async (u: ApiUnit) => {
+    const next = u.status === 'occupied' ? 'vacant' : 'occupied'
+    await runWithLock(async () => {
+      try {
+        await updateUnitApi(u.id, { status: next })
+        reload()
+        toast(`Status unit ${u.unit_number} diubah menjadi ${next === 'occupied' ? 'Dihuni' : 'Kosong'}.`, 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal mengubah status unit.', 'error')
       }
-      reload()
-      setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
-    } catch {
+    }, 'Memperbarui status unit...')
+  }
 
-      setLocalList((l) => (l.some((x) => x.id === u.id) ? l.map((x) => (x.id === u.id ? u : x)) : [u, ...l]))
-      setToast(creating ? `Unit ${u.unit_number} ditambahkan.` : `Unit ${u.unit_number} diperbarui.`)
-    }
-    setCreating(false)
-    setSelId(u.id)
+  const createUnit = async () => {
+    const floorNum = Number(newFloor)
+    if (!newNum.trim() || !Number.isFinite(floorNum) || floorNum <= 0) return
+    await runWithLock(async () => {
+      try {
+        await createUnitApi({
+          unit_number: newNum.trim().toUpperCase(),
+          tower_block: newTower,
+          floor: floorNum,
+          status: 'vacant',
+        })
+        reload()
+        setNewNum('')
+        setNewFloor('1')
+        setAdding(false)
+        toast(`Unit ${newNum.trim().toUpperCase()} berhasil ditambahkan.`, 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menambahkan unit.', 'error')
+      }
+    }, 'Menyimpan unit baru...')
   }
 
   return (
     <div className="adm">
       <PageHead
-        title="Unit"
-        desc="Data induk unit, blok tower B1–B3, lantai, dan status hunian"
+        title="Unit Hunian"
+        desc="Kelola unit apartemen per tower dan lantai."
         action={
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={() => {
               setSelId(null)
-              setCreating(true)
+              setAdding(true)
             }}
           >
-            <Icon name="plus" size={18} /> Tambah unit
+            + Tambah unit
           </button>
         }
       />
-      <Kpis
+
+      <SummaryStrip
         items={[
-          { label: 'Total unit (sampel)', value: list.length, sub: 'Tower B1, B2 & B3' },
-          { label: 'Dihuni', value: count('occupied'), sub: `${occ}% tingkat hunian`, tone: 'success' },
-          { label: 'Kosong', value: count('vacant') },
-          { label: 'Blok tower', value: towers.length, sub: towers.join(' · ') },
+          { label: 'Total unit', value: units.length },
+          { label: 'Dihuni', value: occupied },
+          { label: 'Kosong', value: units.length - occupied },
         ]}
       />
-      <Toast text={toast} onClose={() => setToast(null)} />
 
-      <AdminLayout panelOpen={!!sel || creating}>
+      <AdminLayout panelOpen={!!sel || adding}>
         <div className="adm-main">
-          <Toolbar>
-            <SearchBox value={q} onChange={setQ} placeholder="Cari nomor unit atau penghuni" />
+          <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <Tabs
               value={tower}
               onChange={setTower}
               items={[
-                { value: 'all', label: 'Semua tower' },
-                ...towers.map((t) => ({ value: t, label: `Tower ${t}` })),
+                { value: 'all', label: 'Semua tower', count: units.length },
+                ...towers.map((t) => ({ value: t, label: `Tower ${t}`, count: units.filter((u) => u.tower_block === t).length })),
               ]}
             />
-          </Toolbar>
-          <Tabs
-            value={filter}
-            onChange={setFilter}
-            items={(['all', 'occupied', 'vacant'] as Filter[]).map((s) => ({ value: s, label: s === 'all' ? 'Semua' : unitStatus[s].label, count: count(s) }))}
-          />
-          <DataTable
-            rows={rows}
-            selectedId={selId}
-            onRow={open}
-            cols={[
-              { label: 'Unit', render: (u) => <Cell main={u.unit_number} /> },
-              { label: 'Tower', render: (u) => `Tower ${u.tower_block}` },
-              { label: 'Lantai', render: (u) => u.floor, num: true },
-              { label: 'Penghuni', render: (u) => (u.resident ? <Cell main={u.resident} sub={u.resident_type === 'owner' ? 'Pemilik' : 'Penyewa'} /> : <span className="text-muted">-</span>) },
-              { label: 'Status', render: (u) => <Badge tone={unitStatus[u.status].tone} pill>{unitStatus[u.status].label}</Badge> },
-            ]}
-            mobile={(u) => ({
-              title: `Unit ${u.unit_number}`,
-              sub: `Tower ${u.tower_block} · Lt. ${u.floor} · ${u.resident ?? 'Kosong'}`,
-              end: <Badge tone={unitStatus[u.status].tone}>{unitStatus[u.status].label}</Badge>,
-            })}
-          />
+            <SearchBox value={q} onChange={setQ} placeholder="Cari nomor unit..." />
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState icon="building" title="Belum ada unit" text="Tambahkan unit baru untuk mulai mengelola." />
+          ) : (
+            <DataTable
+              rows={rows}
+              selectedId={selId}
+              onRow={(u) => {
+                setAdding(false)
+                setSelId(selId === u.id ? null : u.id)
+              }}
+              cols={[
+                { label: 'Unit', render: (u) => <b>{u.unit_number}</b> },
+                { label: 'Tower', render: (u) => `Tower ${u.tower_block}` },
+                { label: 'Lantai', render: (u) => `Lt. ${u.floor}` },
+                {
+                  label: 'Status',
+                  render: (u) => <Badge tone={u.status === 'occupied' ? 'success' : 'neutral'}>{u.status === 'occupied' ? 'Dihuni' : 'Kosong'}</Badge>,
+                },
+              ]}
+              mobile={(u) => ({
+                title: <b>{u.unit_number}</b>,
+                sub: `Tower ${u.tower_block} · Lt. ${u.floor}`,
+                end: <Badge tone={u.status === 'occupied' ? 'success' : 'neutral'}>{u.status === 'occupied' ? 'Dihuni' : 'Kosong'}</Badge>,
+              })}
+            />
+          )}
         </div>
 
-        <SidePanel
-          open={!!sel || creating}
-          onClose={close}
-          title={creating ? 'Tambah unit' : `Unit ${sel?.unit_number ?? ''}`}
-          sub={creating ? 'Isi data induk unit baru' : sel ? `Tower ${sel.tower_block} · lantai ${sel.floor}` : undefined}
-        >
-          <UnitForm key={creating ? 'new' : selId ?? ''} unit={creating ? null : sel} taken={list.map((u) => u.unit_number)} onSave={(u) => void save(u)} />
+        <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Tambah unit baru' : `Unit ${sel?.unit_number ?? ''}`}>
+          {adding ? (
+            <div className="stack">
+              <TextField label="Nomor unit" value={newNum} onChange={setNewNum} placeholder="Contoh: B1-0901" />
+              <div className="field">
+                <span className="field-label">Tower</span>
+                <Select
+                  value={newTower}
+                  onChange={(v) => setNewTower(v as 'B1' | 'B2' | 'B3')}
+                  options={towers.map((t) => ({ value: t, label: `Tower ${t}` }))}
+                />
+              </div>
+              <TextField label="Lantai" type="number" value={newFloor} onChange={setNewFloor} />
+              <Actions>
+                <button className="btn btn-primary btn-block" disabled={busy || !newNum.trim()} onClick={() => void createUnit()}>
+                  {busy ? 'Menyimpan...' : 'Simpan unit'}
+                </button>
+              </Actions>
+            </div>
+          ) : sel ? (
+            <div className="stack">
+              <Section title="Informasi unit">
+                <KV
+                  items={[
+                    ['ID', `#${sel.id}`],
+                    ['Nomor Unit', sel.unit_number],
+                    ['Tower', `Tower ${sel.tower_block}`],
+                    ['Lantai', `Lantai ${sel.floor}`],
+                    ['Status', <Badge key="s" tone={sel.status === 'occupied' ? 'success' : 'neutral'}>{sel.status === 'occupied' ? 'Dihuni' : 'Kosong'}</Badge>],
+                  ]}
+                />
+              </Section>
+              <Actions>
+                <button className="btn btn-soft btn-block" disabled={busy} onClick={() => void toggleStatus(sel)}>
+                  {busy ? 'Memperbarui...' : sel.status === 'occupied' ? 'Tandai Kosong' : 'Tandai Dihuni'}
+                </button>
+              </Actions>
+            </div>
+          ) : null}
         </SidePanel>
       </AdminLayout>
     </div>
-  )
-}
-
-function UnitForm({ unit, taken, onSave }: { unit: AUnit | null; taken: string[]; onSave: (u: AUnit) => void }) {
-  const [num, setNum] = useState(unit?.unit_number ?? '')
-  const [tower, setTower] = useState(unit?.tower_block ?? 'B1')
-  const [floor, setFloor] = useState(String(unit?.floor ?? ''))
-  const [status, setStatus] = useState<AUnit['status']>(unit?.status ?? 'vacant')
-
-  const normalized = num.trim().toUpperCase()
-  const dup = !unit && taken.includes(normalized)
-  const valid = /^[A-Z0-9-]{2,20}$/.test(normalized) && !dup && Number(floor) > 0
-  const residents = unit ? aUsers.filter((u) => u.unit === unit.unit_number) : []
-  const cards = unit ? aCards.filter((c) => c.unit === unit.unit_number) : []
-  const unpaid = unit ? aInvoices.filter((i) => i.unit === unit.unit_number && i.payment_status === 'unpaid') : []
-
-  return (
-    <>
-      {unit && (
-        <KV
-          items={[
-            ['Penghuni', unit.resident ?? '-'],
-            ['Jenis', unit.resident_type === 'owner' ? 'Pemilik' : unit.resident_type === 'tenant' ? 'Penyewa' : '-'],
-            ['Kartu akses RFID', `${cards.length} terdaftar`],
-            ['Tagihan belum lunas', unpaid.length ? rupiah(unpaid.reduce((s, i) => s + i.total_amount, 0)) : 'Tidak ada'],
-          ]}
-        />
-      )}
-      {residents.length > 0 && (
-        <Section title="Akun penghuni">
-          {residents.map((r) => (
-            <div key={r.id} className="who">
-              <span className="avatar sm">{r.full_name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
-              <div style={{ minWidth: 0 }}>
-                <div className="row-title">{r.full_name}</div>
-                <div className="row-sub">{r.phone_number}</div>
-              </div>
-            </div>
-          ))}
-        </Section>
-      )}
-      <Section title={unit ? 'Ubah data' : 'Data unit'}>
-        <TextField label="Nomor unit" value={num} onChange={setNum} placeholder="B3-1205" maxLength={20} uppercase hint={dup ? 'Nomor unit sudah dipakai.' : undefined} />
-        <div className="date-pair">
-          <SelectField
-            label="Tower / blok"
-            value={tower}
-            onChange={setTower}
-            options={towers.map((t) => ({ value: t, label: `Tower ${t}` }))}
-          />
-          <TextField label="Lantai" type="number" value={floor} onChange={setFloor} placeholder="12" />
-        </div>
-        <Segmented
-          label="Status"
-          value={status}
-          onChange={setStatus}
-          options={(Object.keys(unitStatus) as AUnit['status'][]).map((s) => ({ value: s, label: unitStatus[s].label }))}
-        />
-      </Section>
-      <Actions>
-        <button
-          className="btn btn-primary"
-          disabled={!valid}
-          onClick={() =>
-            onSave({
-              id: unit?.id ?? `u-new-${Date.now()}`,
-              unit_number: normalized,
-              tower_block: tower,
-              floor: Number(floor),
-              status,
-              resident: status === 'vacant' ? null : unit?.resident ?? null,
-              resident_type: status === 'vacant' ? null : unit?.resident_type ?? null,
-            })
-          }
-        >
-          {unit ? 'Simpan perubahan' : 'Tambah unit'}
-        </button>
-      </Actions>
-    </>
   )
 }

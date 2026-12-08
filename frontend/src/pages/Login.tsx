@@ -1,24 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
+import { useFeedback } from '@/components/Feedback'
 import { roleLabel, useAuth, type Role } from '@/auth/AuthContext'
 
 const roles: Role[] = ['admin', 'resident', 'technician']
 
-const demoName: Record<Role, string> = {
-  admin: 'Felix',
-  resident: 'Budi Santoso',
-  technician: 'Andi Pratama',
-}
-
-const demoEmail: Record<Role, string> = {
-  admin: 'sari.wulandari@hunianhub.id',
-  resident: 'budi.santoso@hunianhub.id',
-  technician: 'andi.pratama@hunianhub.id',
+const demoAccount: Record<Role, { email: string; password: string }> = {
+  admin: { email: 'admin@hunianhub.id', password: 'Admin123!' },
+  resident: { email: 'budi.santoso@hunianhub.id', password: 'Resident123!' },
+  technician: { email: 'andi.pratama@hunianhub.id', password: 'Tech123!' },
 }
 
 function Towers() {
-
   const towers = [
     { x: 40, w: 120, h: 520 },
     { x: 180, w: 150, h: 640 },
@@ -58,18 +52,26 @@ function Towers() {
 }
 
 export default function Login() {
-  const { login } = useAuth()
+  const { loginWithApi } = useAuth()
+  const { busy, toast, runWithLock } = useFeedback()
   const navigate = useNavigate()
   const [role, setRole] = useState<Role>('resident')
-  const [email, setEmail] = useState('budi.santoso@hunianhub.id')
-  const [password, setPassword] = useState('password123')
+  const [email, setEmail] = useState(demoAccount.resident.email)
+  const [password, setPassword] = useState(demoAccount.resident.password)
   const [show, setShow] = useState(false)
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-
-    login({ name: demoName[role], email, role })
-    navigate('/app')
+    await runWithLock(async () => {
+      try {
+        await loginWithApi(email, password)
+        toast('Berhasil masuk ke portal.', 'success')
+        navigate('/app')
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Login gagal. Periksa email/password atau koneksi backend.'
+        toast(msg, 'error')
+      }
+    }, 'Memverifikasi akun...')
   }
 
   return (
@@ -122,7 +124,6 @@ export default function Login() {
           <div className="field">
             <span className="field-label">
               <label htmlFor="pw">Password</label>
-              <a href="#lupa">Lupa password?</a>
             </span>
             <span className="input">
               <Icon name="lock" size={18} />
@@ -141,7 +142,7 @@ export default function Login() {
           </div>
 
           <div className="field">
-            <span className="field-label">Akses portal</span>
+            <span className="field-label">Akun demo</span>
             <div className="segmented" role="group" aria-label="Pilih role">
               {roles.map((r) => (
                 <button
@@ -150,7 +151,8 @@ export default function Login() {
                   aria-pressed={role === r}
                   onClick={() => {
                     setRole(r)
-                    setEmail(demoEmail[r])
+                    setEmail(demoAccount[r].email)
+                    setPassword(demoAccount[r].password)
                   }}
                 >
                   {roleLabel[r]}
@@ -159,12 +161,12 @@ export default function Login() {
             </div>
           </div>
 
-          <button className="btn btn-primary btn-block" style={{ height: 48 }}>
-            Masuk ke Portal
+          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy}>
+            {busy ? 'Memproses...' : 'Masuk ke Portal'}
           </button>
 
           <div className="login-foot">
-            <span>Supabase Auth</span>
+            <span>Terhubung ke Backend API</span>
             <span>Butuh akses? Hubungi Building Management</span>
           </div>
         </form>

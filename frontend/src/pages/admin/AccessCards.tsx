@@ -1,269 +1,207 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Icon } from '@/components/Icon'
+import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import {
-  Actions,
-  AdminLayout,
-  Cell,
-  DataTable,
-  KV,
-  Kpis,
-  PageHead,
-  SearchBox,
-  Section,
-  SelectField,
-  SidePanel,
-  Tabs,
-  TextField,
-  Toast,
-  Toolbar,
-  match,
-} from '@/components/AdminKit'
-import { aCards, aUnits, towers, type ACard } from '@/data/admin'
-import { useApiAccessCards } from '@/lib/hooks'
-import { createAccessCardApi, updateAccessCardApi, deleteAccessCardApi, type ApiAccessCard } from '@/lib/api'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
+import { Select } from '@/components/Select'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonAdminTable } from '@/components/Skeleton'
+import { towers } from '@/lib/constants'
+import { createAccessCardApi, deleteAccessCardApi } from '@/lib/api'
+import { useApiAccessCards, useApiUnits } from '@/lib/hooks'
 
-const mask = (uid: string) => (uid.length >= 8 ? `${uid.slice(0, 4)} •••• ${uid.slice(-2)}` : uid)
+type TowerFilter = 'all' | 'B1' | 'B2' | 'B3'
 
 export default function AdminAccessCards() {
-  const { data: apiCards, reload } = useApiAccessCards()
+  const { data: apiCards, status: loadStatus, reload } = useApiAccessCards()
+  const { data: apiUnits } = useApiUnits()
+  const { busy, toast, runWithLock } = useFeedback()
 
-  const apiList: ACard[] | null = apiCards && apiCards.length > 0
-    ? apiCards.map((c: ApiAccessCard): ACard => ({
-        id: c.id,
-        unit: String(c.unit_id),
-        tower_block: aUnits.find((u) => u.unit_number === String(c.unit_id))?.tower_block ?? 'B1',
-        rfid_uid: c.rfid_uid,
-        holder_name: c.holder_name,
-        authorized_floor: c.authorized_floor,
-      }))
-    : null
+  const cards = apiCards ?? []
+  const units = apiUnits ?? []
+  const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units])
 
-  const [localCards, setLocalCards] = useState<ACard[]>(aCards)
-  const cards = apiList ?? localCards
-
-  useEffect(() => {
-    if (apiCards && apiCards.length > 0) {
-      setLocalCards(apiCards.map((c: ApiAccessCard): ACard => ({
-        id: c.id,
-        unit: String(c.unit_id),
-        tower_block: 'B1',
-        rfid_uid: c.rfid_uid,
-        holder_name: c.holder_name,
-        authorized_floor: c.authorized_floor,
-      })))
-    }
-  }, [apiCards])
+  const [tower, setTower] = useState<TowerFilter>('all')
   const [q, setQ] = useState('')
-  const [tower, setTower] = useState('all')
   const [selId, setSelId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const [unitId, setUnitId] = useState('')
+  const [rfid, setRfid] = useState('')
+  const [holder, setHolder] = useState('')
+  const [floor, setFloor] = useState('1')
+
   const close = useCallback(() => {
     setSelId(null)
-    setCreating(false)
+    setAdding(false)
   }, [])
 
-  const cardRows = useMemo(
+  const rows = useMemo(
     () =>
-      cards
-        .filter((c) => (tower === 'all' || c.tower_block === tower) && match(q, c.unit, c.holder_name, c.rfid_uid, c.tower_block))
-        .sort((a, b) => a.unit.localeCompare(b.unit)),
-    [cards, tower, q],
+      cards.filter((c) => {
+        const u = unitMap.get(c.unit_id)
+        const towerOk = tower === 'all' || u?.tower_block === tower
+        const qOk =
+          q.trim() === '' ||
+          c.holder_name.toLowerCase().includes(q.trim().toLowerCase()) ||
+          c.rfid_uid.toLowerCase().includes(q.trim().toLowerCase()) ||
+          (u?.unit_number ?? '').toLowerCase().includes(q.trim().toLowerCase())
+        return towerOk && qOk
+      }),
+    [cards, unitMap, tower, q],
   )
 
-  const selCard = cards.find((c) => c.id === selId) ?? null
-  const uniqueUnits = new Set(cards.map((c) => c.unit)).size
+  const sel = cards.find((c) => c.id === selId) ?? null
 
-  const saveCard = async (c: ACard, msg: string) => {
-    try {
-      const isNew = !cards.some((x) => x.id === c.id)
-      const unitNum = Number(c.unit) || aUnits.find((u) => u.unit_number === c.unit)?.id ? Number(c.unit) : 1
-      if (isNew) {
-        await createAccessCardApi({ unit_id: unitNum, rfid_uid: c.rfid_uid, holder_name: c.holder_name, authorized_floor: c.authorized_floor })
-      } else {
-        await updateAccessCardApi(c.id, { rfid_uid: c.rfid_uid, holder_name: c.holder_name, authorized_floor: c.authorized_floor })
+  if (loadStatus === 'loading' && !apiCards) return <SkeletonAdminTable cols={4} />
+
+  const createCard = async () => {
+    if (!unitId || !rfid.trim() || !holder.trim()) return
+    await runWithLock(async () => {
+      try {
+        await createAccessCardApi({
+          unit_id: Number(unitId),
+          rfid_uid: rfid.trim().toUpperCase(),
+          holder_name: holder.trim(),
+          authorized_floor: Number(floor) || 1,
+        })
+        reload()
+        setRfid('')
+        setHolder('')
+        setAdding(false)
+        toast('Kartu akses RFID berhasil didaftarkan.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal mendaftarkan kartu RFID.', 'error')
       }
-      reload()
-    } catch {
-      setLocalCards((l) => (l.some((x) => x.id === c.id) ? l.map((x) => (x.id === c.id ? c : x)) : [c, ...l]))
-    }
-    setToast(msg)
-    setCreating(false)
-    setSelId(c.id)
+    }, 'Mendaftarkan kartu...')
   }
 
   const removeCard = async (id: string) => {
-    const target = cards.find((x) => x.id === id)
-    try {
-      await deleteAccessCardApi(id)
-      reload()
-    } catch {
-      setLocalCards((l) => l.filter((x) => x.id !== id))
-    }
-    setSelId(null)
-    if (target) setToast(`Kartu RFID ${target.rfid_uid} (${target.holder_name}) dihapus.`)
+    await runWithLock(async () => {
+      try {
+        await deleteAccessCardApi(id)
+        reload()
+        setSelId(null)
+        toast('Kartu akses RFID dihapus.', 'info')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menghapus kartu RFID.', 'error')
+      }
+    }, 'Menghapus kartu...')
   }
 
   return (
     <div className="adm">
       <PageHead
-        title="Kartu Akses"
-        desc="Inventaris kartu akses RFID unit dan batas otorisasi lantai"
+        title="Kartu Akses RFID"
+        desc="Kelola kartu akses penghuni per unit dan lantai."
         action={
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={() => {
               setSelId(null)
-              setCreating(true)
+              setAdding(true)
             }}
           >
-            <Icon name="plus" size={18} /> Terbitkan kartu
+            + Tambah kartu
           </button>
         }
       />
-      <Kpis
+
+      <SummaryStrip
         items={[
-          { label: 'Total kartu RFID', value: cards.length, tone: 'success' },
-          { label: 'Unit terdaftar', value: uniqueUnits },
-          { label: 'Tower B1 & B2', value: cards.filter((c) => c.tower_block === 'B1' || c.tower_block === 'B2').length },
-          { label: 'Tower B3', value: cards.filter((c) => c.tower_block === 'B3').length },
+          { label: 'Total kartu', value: cards.length },
+          { label: 'Unit terdaftar', value: new Set(cards.map((c) => c.unit_id)).size },
         ]}
       />
-      <Toast text={toast} onClose={() => setToast(null)} />
 
-      <AdminLayout panelOpen={!!selCard || creating}>
+      <AdminLayout panelOpen={!!sel || adding}>
         <div className="adm-main">
-          <Toolbar>
-            <SearchBox value={q} onChange={setQ} placeholder="Cari unit, pemegang kartu, atau UID RFID" />
+          <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <Tabs
               value={tower}
               onChange={setTower}
               items={[
-                { value: 'all', label: 'Semua tower' },
-                ...towers.map((t) => ({ value: t, label: `Tower ${t}` })),
+                { value: 'all', label: 'Semua', count: cards.length },
+                ...towers.map((t) => ({
+                  value: t,
+                  label: `Tower ${t}`,
+                  count: cards.filter((c) => unitMap.get(c.unit_id)?.tower_block === t).length,
+                })),
               ]}
             />
-          </Toolbar>
+            <SearchBox value={q} onChange={setQ} placeholder="Cari pemegang, UID, atau unit..." />
+          </div>
 
-          <DataTable
-            rows={cardRows}
-            selectedId={selId}
-            onRow={(c) => {
-              setCreating(false)
-              setSelId(selId === c.id ? null : c.id)
-            }}
-            cols={[
-              { label: 'UID RFID', render: (c) => <span className="masked">{mask(c.rfid_uid)}</span> },
-              { label: 'Pemegang kartu', render: (c) => <Cell main={c.holder_name} /> },
-              { label: 'Unit', render: (c) => <Cell main={c.unit} sub={`Tower ${c.tower_block}`} /> },
-              { label: 'Otorisasi lantai', render: (c) => `Lantai ${c.authorized_floor}`, num: true },
-              { label: 'Status', render: () => <Badge tone="success" pill>Aktif</Badge> },
-            ]}
-            mobile={(c) => ({
-              title: c.holder_name,
-              sub: `${c.unit} · Lt. ${c.authorized_floor} · ${mask(c.rfid_uid)}`,
-              end: <Badge tone="success">Aktif</Badge>,
-            })}
-          />
-        </div>
-
-        <SidePanel
-          open={!!selCard || creating}
-          onClose={close}
-          title={creating ? 'Terbitkan kartu RFID' : selCard?.holder_name ?? ''}
-          sub={creating ? 'Tempelkan kartu ke pembaca RFID untuk membaca UID' : selCard ? `${selCard.unit} · Tower ${selCard.tower_block}` : undefined}
-        >
-          {(creating || selCard) && (
-            <CardForm
-              key={creating ? 'new' : selId ?? ''}
-              card={creating ? null : selCard}
-              takenUids={cards.map((c) => c.rfid_uid)}
-              onSave={(c, msg) => void saveCard(c, msg)}
-              onDelete={(id) => void removeCard(id)}
+          {rows.length === 0 ? (
+            <EmptyState icon="card" title="Belum ada kartu RFID" text="Tambahkan kartu akses baru." />
+          ) : (
+            <DataTable
+              rows={rows}
+              selectedId={selId}
+              onRow={(c) => {
+                setAdding(false)
+                setSelId(selId === c.id ? null : c.id)
+              }}
+              cols={[
+                { label: 'Pemegang', render: (c) => <b>{c.holder_name}</b> },
+                { label: 'Unit', render: (c) => unitMap.get(c.unit_id)?.unit_number ?? `#${c.unit_id}` },
+                { label: 'UID RFID', render: (c) => <span className="mono">{c.rfid_uid}</span> },
+                { label: 'Lantai', render: (c) => <Badge tone="success">Lt. {c.authorized_floor}</Badge> },
+              ]}
+              mobile={(c) => ({
+                title: <b>{c.holder_name}</b>,
+                sub: `${unitMap.get(c.unit_id)?.unit_number ?? `#${c.unit_id}`} · ${c.rfid_uid}`,
+                end: <Badge tone="success">Lt. {c.authorized_floor}</Badge>,
+              })}
             />
           )}
+        </div>
+
+        <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Tambah kartu RFID' : sel?.holder_name ?? ''}>
+          {adding ? (
+            <div className="stack">
+              <label className="field">
+                <span className="field-label">Unit</span>
+                <Select
+                  value={unitId}
+                  onChange={(val) => {
+                    setUnitId(val)
+                    const u = unitMap.get(Number(val))
+                    if (u) setFloor(String(u.floor))
+                  }}
+                  placeholder="Pilih unit..."
+                  options={units.map((u) => ({ value: String(u.id), label: `${u.unit_number} (Tower ${u.tower_block})` }))}
+                />
+              </label>
+              <TextField label="UID RFID" value={rfid} onChange={setRfid} placeholder="Contoh: 27E011B7" />
+              <TextField label="Nama pemegang" value={holder} onChange={setHolder} placeholder="Nama penghuni" />
+              <TextField label="Lantai akses" type="number" value={floor} onChange={setFloor} />
+              <Actions>
+                <button className="btn btn-primary btn-block" disabled={busy || !unitId || !rfid.trim() || !holder.trim()} onClick={() => void createCard()}>
+                  {busy ? 'Menyimpan...' : 'Simpan kartu'}
+                </button>
+              </Actions>
+            </div>
+          ) : sel ? (
+            <div className="stack">
+              <Section title="Detail kartu">
+                <KV
+                  items={[
+                    ['ID', sel.id],
+                    ['Pemegang', sel.holder_name],
+                    ['Unit', unitMap.get(sel.unit_id)?.unit_number ?? `#${sel.unit_id}`],
+                    ['UID RFID', <span key="u" className="mono">{sel.rfid_uid}</span>],
+                    ['Lantai', `Lantai ${sel.authorized_floor}`],
+                  ]}
+                />
+              </Section>
+              <Actions>
+                <button className="btn btn-ghost btn-block" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void removeCard(sel.id)}>
+                  {busy ? 'Menghapus...' : 'Hapus kartu'}
+                </button>
+              </Actions>
+            </div>
+          ) : null}
         </SidePanel>
       </AdminLayout>
     </div>
-  )
-}
-
-function CardForm({
-  card,
-  takenUids,
-  onSave,
-  onDelete,
-}: {
-  card: ACard | null
-  takenUids: string[]
-  onSave: (c: ACard, msg: string) => void
-  onDelete: (id: string) => void
-}) {
-  const [unit, setUnit] = useState(card?.unit ?? aUnits[0].unit_number)
-  const [uid, setUid] = useState(card?.rfid_uid ?? '')
-  const [holder, setHolder] = useState(card?.holder_name ?? '')
-  const [floor, setFloor] = useState(String(card?.authorized_floor ?? aUnits[0].floor))
-
-  const cleanUid = uid.trim().toUpperCase()
-  const dupUid = cleanUid !== card?.rfid_uid && takenUids.includes(cleanUid)
-  const valid = /^[0-9A-F]{6,20}$/.test(cleanUid) && !dupUid && holder.trim().length >= 3 && Number(floor) > 0
-  const selectedUnit = aUnits.find((u) => u.unit_number === unit)
-
-  const base = (): ACard => ({
-    id: card?.id ?? `card-${Date.now()}`,
-    unit,
-    tower_block: selectedUnit?.tower_block ?? card?.tower_block ?? 'B1',
-    rfid_uid: cleanUid,
-    holder_name: holder.trim(),
-    authorized_floor: Number(floor),
-  })
-
-  return (
-    <>
-      {card && (
-        <KV
-          items={[
-            ['UID RFID', <span className="masked" key="uid">{card.rfid_uid}</span>],
-            ['Unit', `${card.unit} (Tower ${card.tower_block})`],
-            ['Otorisasi lantai', `Lantai ${card.authorized_floor}`],
-          ]}
-        />
-      )}
-      <Section title={card ? 'Ubah kartu akses' : 'Data kartu akses'}>
-        <SelectField
-          label="Unit"
-          value={unit}
-          onChange={(v) => {
-            setUnit(v)
-            const u = aUnits.find((x) => x.unit_number === v)
-            if (u) setFloor(String(u.floor))
-          }}
-          options={[...aUnits].sort((a, b) => a.unit_number.localeCompare(b.unit_number)).map((u) => ({ value: u.unit_number, label: `${u.unit_number} · Tower ${u.tower_block}` }))}
-        />
-        <TextField
-          label="UID RFID"
-          icon="card"
-          value={uid}
-          onChange={setUid}
-          placeholder="27E011B7"
-          uppercase
-          maxLength={20}
-          hint={dupUid ? 'UID RFID sudah terdaftar pada kartu lain.' : '6–20 karakter heksadesimal (0–9, A–F).'}
-        />
-        <TextField label="Nama pemegang" icon="user" value={holder} onChange={setHolder} maxLength={100} />
-        <TextField label="Otorisasi lantai" type="number" value={floor} onChange={setFloor} />
-      </Section>
-      <Actions>
-        <button className="btn btn-primary" disabled={!valid} onClick={() => onSave(base(), card ? 'Kartu RFID diperbarui.' : `Kartu untuk ${holder.trim()} diterbitkan.`)}>
-          {card ? 'Simpan perubahan' : 'Terbitkan kartu'}
-        </button>
-        {card && (
-          <button className="btn btn-danger" onClick={() => onDelete(card.id)}>
-            Hapus kartu
-          </button>
-        )}
-      </Actions>
-    </>
   )
 }

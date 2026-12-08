@@ -1,13 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { Badge, rupiah } from '@/components/ui'
-import { TODAY, invoiceTypeLabel, paymentStatus, unit, useInvoices as useMockInvoices, type Invoice } from '@/data/mock'
+import { useFeedback } from '@/components/Feedback'
+import { SkeletonBills } from '@/components/Skeleton'
+import { TODAY, invoiceTypeLabel, paymentStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
-import { useApiInvoices, apiSubmitProof } from '@/lib/hooks'
+import { apiSubmitProof, useApiInvoices, useApiMe } from '@/lib/hooks'
 import '@/styles/bills.css'
 
 type Filter = 'all' | 'unpaid' | 'pending_verification' | 'paid'
 type DueTone = 'neutral' | 'warning' | 'danger'
+
+type InvoiceItem = {
+  id: string
+  invoice_number: string
+  unit_id: number
+  invoice_type: string
+  total_amount: number
+  due_date: string
+  payment_status: string
+  paid_at?: string
+  payment_proof_url?: string
+  items: { label: string; amount: number }[]
+}
 
 const typeIcon: Record<string, IconName> = {
   ipl: 'receipt',
@@ -20,7 +35,8 @@ const MAX_MB = 5
 
 const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - new Date(TODAY).getTime()) / 86_400_000)
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-const periodOf = (inv: Invoice) => {
+
+const periodOf = (inv: InvoiceItem) => {
   const parts = inv.invoice_number.split('/')
   if (parts.length >= 3) {
     const y = parts[1]
@@ -29,10 +45,11 @@ const periodOf = (inv: Invoice) => {
   }
   return fmtDate(inv.due_date)
 }
-const vaNumber = (inv: Invoice) =>
-  ('8808' + unit.unit_number.replace(/\D/g, '') + inv.invoice_number.slice(-4)).replace(/(\d{4})(?=\d)/g, '$1 ')
 
-function dueInfo(inv: Invoice): { text: string; tone: DueTone } {
+const vaNumber = (inv: InvoiceItem, unitNumber: string) =>
+  ('8808' + unitNumber.replace(/\D/g, '') + inv.invoice_number.slice(-4)).replace(/(\d{4})(?=\d)/g, '$1 ')
+
+function dueInfo(inv: InvoiceItem): { text: string; tone: DueTone } {
   if (inv.payment_status === 'paid') return { text: `Lunas ${inv.paid_at ? fmtDate(inv.paid_at) : ''}`, tone: 'neutral' }
   if (inv.payment_status === 'pending_verification') return { text: 'Sedang diverifikasi admin', tone: 'neutral' }
   if (inv.payment_status === 'cancelled') return { text: 'Invoice dibatalkan', tone: 'neutral' }
@@ -52,44 +69,32 @@ const filters: { key: Filter; label: string }[] = [
 
 export default function Bills() {
   const { session } = useAuth()
-  const { data: apiItems, reload } = useApiInvoices(session?.unitId ? { unit_id: session.unitId } : undefined)
+  const { busy, toast, runWithLock } = useFeedback()
+  const { data: me } = useApiMe()
+  const { data: apiItems, status: loadStatus, reload } = useApiInvoices(session?.unitId ? { unit_id: session.unitId } : undefined)
 
-  const apiToInvoice = (a: ReturnType<typeof apiItems extends (infer U)[] | null ? () => U : never>): Invoice => ({
-    id: String(a!),
-    invoice_number: '',
-    unit_id: unit.id,
-    invoice_type: 'ipl',
-    total_amount: 0,
-    due_date: '',
-    payment_status: 'unpaid',
-    items: [],
-  })
-  void apiToInvoice
+  const unitNumber = me?.unit?.unit_number ?? '-'
+  const towerBlock = me?.unit?.tower_block ?? '-'
 
-  const rawList = useMemo(() => {
-    if (apiItems && apiItems.length > 0) {
-      return apiItems.map(
-        (a): Invoice => ({
-          id: a.id,
-          invoice_number: a.invoice_number,
-          unit_id: unit.id,
-          invoice_type: a.invoice_type as Invoice['invoice_type'],
-          total_amount: parseFloat(a.total_amount),
-          due_date: a.due_date,
-          payment_status: a.payment_status as Invoice['payment_status'],
-          paid_at: a.paid_at ?? undefined,
-          payment_proof_url: a.payment_proof_url ?? undefined,
-          items: a.items ?? [],
-        }),
-      )
-    }
-    return null
-  }, [apiItems])
+  const list: InvoiceItem[] = useMemo(
+    () =>
+      (apiItems ?? []).map((a) => ({
+        id: a.id,
+        invoice_number: a.invoice_number,
+        unit_id: a.unit_id,
+        invoice_type: a.invoice_type,
+        total_amount: parseFloat(a.total_amount),
+        due_date: a.due_date,
+        payment_status: a.payment_status,
+        paid_at: a.paid_at ?? undefined,
+        payment_proof_url: a.payment_proof_url ?? undefined,
+        items: a.items ?? [],
+      })),
+    [apiItems],
+  )
 
-  const mockList = useMockInvoices()
-  const list: Invoice[] = rawList ?? mockList
   const [filter, setFilter] = useState<Filter>('all')
-  const [selectedId, setSelectedId] = useState(list[0]?.id ?? '')
+  const [selectedId, setSelectedId] = useState('')
   const [active, setActive] = useState(false)
   const [sentId, setSentId] = useState<string | null>(null)
 
@@ -115,12 +120,14 @@ export default function Bills() {
 
   const shown = filter === 'all' ? sorted : sorted.filter((i) => i.payment_status === filter)
   const groups = useMemo(() => {
-    const map = new Map<string, Invoice[]>()
+    const map = new Map<string, InvoiceItem[]>()
     shown.forEach((inv) => map.set(periodOf(inv), [...(map.get(periodOf(inv)) ?? []), inv]))
     return [...map.entries()]
   }, [shown])
 
   const selected = list.find((i) => i.id === selectedId) ?? sorted[0]
+
+  if (loadStatus === 'loading' && !apiItems) return <SkeletonBills />
 
   const open = (id: string) => {
     if (active && id === selectedId) return setActive(false)
@@ -129,15 +136,16 @@ export default function Bills() {
   }
 
   const submitProof = async (id: string, fileName: string) => {
-    try {
-      await apiSubmitProof(id, fileName)
-      reload()
-    } catch {
-
-      const { submitPaymentProof } = await import('@/data/mock')
-      submitPaymentProof(id, fileName)
-    }
-    setSentId(id)
+    await runWithLock(async () => {
+      try {
+        await apiSubmitProof(id, fileName)
+        reload()
+        setSentId(id)
+        toast('Bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.', 'success')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal mengirim bukti pembayaran.', 'error')
+      }
+    }, 'Mengirim bukti pembayaran...')
   }
 
   const heroStats: { key: Filter; icon: IconName; value: string; label: string }[] = [
@@ -152,7 +160,7 @@ export default function Bills() {
         <div>
           <h1 className="h-page">Tagihan</h1>
           <div className="text-sm text-muted">
-            Unit {unit.unit_number} · Tower {unit.tower_block}
+            Unit {unitNumber} · Tower {towerBlock}
           </div>
         </div>
       </div>
@@ -165,7 +173,7 @@ export default function Bills() {
             <div className="inner-dark">
               <Icon name="clock" style={{ color: 'var(--green-200)', flex: 'none' }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700 }}>{invoiceTypeLabel[nearest.invoice_type]} · {rupiah(nearest.total_amount)}</div>
+                <div style={{ fontWeight: 700 }}>{invoiceTypeLabel[nearest.invoice_type] ?? nearest.invoice_type} · {rupiah(nearest.total_amount)}</div>
                 <div className="text-xs text-muted">{dueInfo(nearest).text}</div>
               </div>
               <button className="btn btn-sm" style={{ background: '#fff', color: 'var(--green-900)' }} onClick={() => open(nearest.id)}>
@@ -223,19 +231,19 @@ export default function Bills() {
             <div className="list">
               {items.map((inv) => {
                 const due = dueInfo(inv)
-                const st = paymentStatus[inv.payment_status]
+                const st = paymentStatus[inv.payment_status] ?? { label: inv.payment_status, tone: 'neutral' as const }
                 return (
                   <button
                     key={inv.id}
-                    className={`row bill-row ${active && inv.id === selected.id ? 'selected' : ''}`}
+                    className={`row bill-row ${active && selected && inv.id === selected.id ? 'selected' : ''}`}
                     onClick={() => open(inv.id)}
-                    aria-expanded={active && inv.id === selected.id}
+                    aria-expanded={active && selected ? inv.id === selected.id : false}
                   >
                     <span className={`row-icon ti-${inv.invoice_type}`}>
                       <Icon name={typeIcon[inv.invoice_type] ?? 'receipt'} size={20} />
                     </span>
                     <div className="row-main">
-                      <div className="row-title">{invoiceTypeLabel[inv.invoice_type]}</div>
+                      <div className="row-title">{invoiceTypeLabel[inv.invoice_type] ?? inv.invoice_type}</div>
                       <div className={`row-sub due-${due.tone}`}>{due.text}</div>
                     </div>
                     <div className="row-end">
@@ -257,6 +265,8 @@ export default function Bills() {
           <InvoiceDetail
             key={selected.id}
             inv={selected}
+            unitNumber={unitNumber}
+            busy={busy}
             justSent={sentId === selected.id}
             onClose={() => setActive(false)}
             onSubmit={submitProof}
@@ -269,11 +279,15 @@ export default function Bills() {
 
 function InvoiceDetail({
   inv,
+  unitNumber,
+  busy,
   justSent,
   onClose,
   onSubmit,
 }: {
-  inv: Invoice
+  inv: InvoiceItem
+  unitNumber: string
+  busy: boolean
   justSent: boolean
   onClose: () => void
   onSubmit: (id: string, fileName: string) => void
@@ -281,9 +295,9 @@ function InvoiceDetail({
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const st = paymentStatus[inv.payment_status]
+  const st = paymentStatus[inv.payment_status] ?? { label: inv.payment_status, tone: 'neutral' as const }
   const due = dueInfo(inv)
-  const va = vaNumber(inv)
+  const va = vaNumber(inv, unitNumber)
 
   const copy = () => {
     navigator.clipboard?.writeText(va.replace(/\s/g, '')).then(() => {
@@ -311,7 +325,7 @@ function InvoiceDetail({
             <Icon name={typeIcon[inv.invoice_type] ?? 'receipt'} size={20} />
           </span>
           <div style={{ minWidth: 0 }}>
-            <div className="h-card">{invoiceTypeLabel[inv.invoice_type]}</div>
+            <div className="h-card">{invoiceTypeLabel[inv.invoice_type] ?? inv.invoice_type}</div>
             <div className="text-xs text-muted">{inv.invoice_number}</div>
           </div>
         </div>
@@ -331,7 +345,7 @@ function InvoiceDetail({
       <dl className="kv">
         <div>
           <dt>Unit</dt>
-          <dd>{unit.unit_number}</dd>
+          <dd>{unitNumber}</dd>
         </div>
         <div>
           <dt>Periode</dt>
@@ -349,22 +363,24 @@ function InvoiceDetail({
         )}
       </dl>
 
-      <div>
-        <div className="detail-label">Rincian biaya</div>
-        <div className="breakdown">
-          {inv.items.map((it) => (
-            <div className="between" key={it.label}>
-              <span className="text-muted">{it.label}</span>
-              <span>{rupiah(it.amount)}</span>
+      {inv.items.length > 0 && (
+        <div>
+          <div className="detail-label">Rincian biaya</div>
+          <div className="breakdown">
+            {inv.items.map((it) => (
+              <div className="between" key={it.label}>
+                <span className="text-muted">{it.label}</span>
+                <span>{rupiah(it.amount)}</span>
+              </div>
+            ))}
+            <div className="divider" />
+            <div className="between">
+              <b>Total</b>
+              <b>{rupiah(inv.total_amount)}</b>
             </div>
-          ))}
-          <div className="divider" />
-          <div className="between">
-            <b>Total</b>
-            <b>{rupiah(inv.total_amount)}</b>
           </div>
         </div>
-      </div>
+      )}
 
       {inv.payment_status === 'unpaid' && (
         <>
@@ -394,8 +410,8 @@ function InvoiceDetail({
             </div>
           </label>
           {error && <div className="text-xs due-danger">{error}</div>}
-          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={!file} onClick={() => file && onSubmit(inv.id, file.name)}>
-            Kirim bukti pembayaran
+          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy || !file} onClick={() => file && onSubmit(inv.id, file.name)}>
+            {busy ? 'Mengirim...' : 'Kirim bukti pembayaran'}
           </button>
         </>
       )}
@@ -436,12 +452,6 @@ function InvoiceDetail({
             </li>
           </ol>
         </>
-      )}
-
-      {inv.payment_status === 'paid' && (
-        <button className="btn btn-ghost btn-block">
-          <Icon name="download" size={18} /> Unduh kuitansi
-        </button>
       )}
     </div>
   )
