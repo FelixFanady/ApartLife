@@ -67,6 +67,13 @@ export default function ResidentDashboard() {
       label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }),
       value: parseFloat(r.usage_total),
     }))
+  const waterUsage = (apiWater ?? [])
+    .slice(0, 6)
+    .reverse()
+    .map((r) => ({
+      label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }),
+      value: parseFloat(r.usage_total),
+    }))
   const latestWater = apiWater && apiWater.length > 0 ? apiWater[0] : null
 
   const unpaid = invoices.filter((i) => i.payment_status === 'unpaid')
@@ -81,6 +88,7 @@ export default function ResidentDashboard() {
 
   const activeTicket = tickets.find((t) => ['open', 'assigned', 'in_progress'].includes(t.status)) ?? tickets[0]
   const usageAvg = electricityUsage.length > 0 ? Math.round(electricityUsage.reduce((s, d) => s + d.value, 0) / electricityUsage.length) : 0
+  const waterAvg = waterUsage.length > 0 ? Math.round((waterUsage.reduce((s, d) => s + d.value, 0) / waterUsage.length) * 10) / 10 : 0
 
   const heroStats: { to: string; icon: IconName; value: string; label: string }[] = [
     { to: '/app/kartu', icon: 'card', value: `${cards.length} kartu`, label: unit ? `Akses lt. ${unit.floor}` : 'Kartu RFID' },
@@ -158,33 +166,49 @@ export default function ResidentDashboard() {
         ))}
       </div>
 
-      <section className="card stack home-chart">
-        <SectionHead
-          title="Pemakaian listrik"
-          action={
-            <Link to="/app/utilitas" className="link">
-              Detail & token
-            </Link>
-          }
-        />
-        <div className="row-flex" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+      <div className="home-charts">
+        <section className="card stack">
+          <SectionHead
+            title="Pemakaian listrik"
+            action={
+              <Link to="/app/utilitas?tab=electricity" className="link">
+                Detail & token
+              </Link>
+            }
+          />
           <div className="text-xs text-muted">
             {electricityUsage.length > 0 ? `${electricityUsage.length} bulan terakhir · rata-rata ${usageAvg} kWh` : 'Belum ada data pemakaian'}
           </div>
-          {latestWater && (
-            <div className="text-xs text-muted">
-              Air terakhir: <b>{parseFloat(latestWater.usage_total)} m³</b>
+          {electricityUsage.length > 0 ? (
+            <BarChart data={electricityUsage} highlight={electricityUsage.length - 1} unit="kWh" />
+          ) : (
+            <div className="text-sm text-muted" style={{ padding: '24px 0', textAlign: 'center' }}>
+              Belum ada pencatatan meter listrik.
             </div>
           )}
-        </div>
-        {electricityUsage.length > 0 ? (
-          <BarChart data={electricityUsage} highlight={electricityUsage.length - 1} unit="kWh" />
-        ) : (
-          <div className="text-sm text-muted" style={{ padding: '24px 0', textAlign: 'center' }}>
-            Belum ada pencatatan meter listrik.
+        </section>
+
+        <section className="card stack">
+          <SectionHead
+            title="Pemakaian air"
+            action={
+              <Link to="/app/utilitas?tab=water" className="link">
+                Detail & tagihan
+              </Link>
+            }
+          />
+          <div className="text-xs text-muted">
+            {waterUsage.length > 0 ? `${waterUsage.length} bulan terakhir · rata-rata ${waterAvg} m³` : 'Belum ada data pemakaian'}
           </div>
-        )}
-      </section>
+          {waterUsage.length > 0 ? (
+            <BarChart data={waterUsage} highlight={waterUsage.length - 1} unit="m³" />
+          ) : (
+            <div className="text-sm text-muted" style={{ padding: '24px 0', textAlign: 'center' }}>
+              Belum ada pencatatan meter air.
+            </div>
+          )}
+        </section>
+      </div>
 
       <div className="home-aside stack">
         <div className="grid-2">

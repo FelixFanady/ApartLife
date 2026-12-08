@@ -113,7 +113,17 @@ export default function Bills() {
     }
   }, [active])
 
-  const sorted = useMemo(() => [...list].sort((a, b) => b.invoice_number.localeCompare(a.invoice_number)), [list])
+  const statusOrder: Record<string, number> = { unpaid: 0, pending_verification: 1, paid: 2, cancelled: 3 }
+  const sorted = useMemo(
+    () =>
+      [...list].sort((a, b) => {
+        const wa = statusOrder[a.payment_status] ?? 4
+        const wb = statusOrder[b.payment_status] ?? 4
+        if (wa !== wb) return wa - wb
+        return b.invoice_number.localeCompare(a.invoice_number)
+      }),
+    [list],
+  )
   const unpaid = sorted.filter((i) => i.payment_status === 'unpaid').sort((a, b) => a.due_date.localeCompare(b.due_date))
   const pending = sorted.filter((i) => i.payment_status === 'pending_verification')
   const paid = sorted.filter((i) => i.payment_status === 'paid')
