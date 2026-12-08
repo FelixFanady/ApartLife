@@ -49,8 +49,11 @@ function handleUnauthorized(path: string) {
   if (!window.location.pathname.startsWith('/login')) window.location.replace('/login?expired=1')
 }
 
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '')
+
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
-  const res = await fetch(path, {
+  const url = path.startsWith('http') ? path : `${API_BASE}${path}`
+  const res = await fetch(url, {
     method,
     headers: {
       'Content-Type': 'application/json',

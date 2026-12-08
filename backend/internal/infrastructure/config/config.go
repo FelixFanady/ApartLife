@@ -28,8 +28,17 @@ type Config struct {
 func Load() (Config, error) {
 	loadDotEnv(".env")
 
+	httpAddr := os.Getenv("HTTP_ADDR")
+	if httpAddr == "" {
+		if port := os.Getenv("PORT"); port != "" {
+			httpAddr = ":" + port
+		} else {
+			httpAddr = ":8080"
+		}
+	}
+
 	cfg := Config{
-		HTTPAddr:               getenv("HTTP_ADDR", ":8080"),
+		HTTPAddr:               httpAddr,
 		CORSAllowedOrigins:     splitCSV(getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000")),
 		DatabaseURL:            os.Getenv("DATABASE_URL"),
 		AuthProvider:           strings.ToLower(getenv("AUTH_PROVIDER", "local")),
