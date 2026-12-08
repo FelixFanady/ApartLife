@@ -156,6 +156,40 @@ func (s *BillingService) VerifyInvoice(ctx context.Context, id, action string) (
 				if _, err := s.tokens.Update(ctx, tp); err != nil {
 					return err
 				}
+
+				tariff, err := s.tariffs.GetByType(ctx, domain.TariffElectricityToken)
+				if err == nil && tariff.RatePerUnit > 0 {
+					kwh := domain.Decimal((int64(tp.Nominal) * 100) / int64(tariff.RatePerUnit))
+					if kwh > 0 {
+						elec := domain.RecordElectricity
+						prevPage, err := s.records.List(ctx, domain.UtilityRecordFilter{
+							UnitID:      &inv.UnitID,
+							UtilityType: &elec,
+						}, domain.PageRequest{Limit: 1, Offset: 0})
+						if err == nil {
+							var initMeter domain.Decimal
+							if len(prevPage.Items) > 0 {
+								initMeter = prevPage.Items[0].FinalMeter
+							}
+							recID, err := s.records.NextID(ctx)
+							if err != nil {
+								return err
+							}
+							if _, err := s.records.Create(ctx, domain.UtilityRecord{
+								ID:           recID,
+								UnitID:       inv.UnitID,
+								UtilityType:  domain.RecordElectricity,
+								InitialMeter: initMeter,
+								FinalMeter:   initMeter + kwh,
+								UsageTotal:   kwh,
+								ReadingDate:  now,
+								InvoiceID:    &inv.ID,
+							}); err != nil {
+								return err
+							}
+						}
+					}
+				}
 			}
 		}
 		return nil

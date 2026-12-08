@@ -5,7 +5,7 @@ import { Toggle } from './ui'
 import { EmptyState, isMobile } from './PageKit'
 import '@/styles/admin.css'
 
-export { PageHead, TextField, TextArea, Segmented, Upload, Toast, EmptyState, fmtDate, fmtLong, relDay, daysFromToday, Stepper } from './PageKit'
+export { PageHead, TextField, CurrencyField, TextArea, Segmented, Upload, Toast, EmptyState, fmtDate, fmtLong, relDay, daysFromToday, Stepper } from './PageKit'
 
 export type Kpi = { label: string; value: ReactNode; sub?: ReactNode; tone?: 'danger' | 'warning' | 'success' }
 

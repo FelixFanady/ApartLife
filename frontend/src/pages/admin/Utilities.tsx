@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Badge, rupiah } from '@/components/ui'
-import { Actions, AdminLayout, DataTable, EmptyState, PageHead, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
+import { Actions, AdminLayout, CurrencyField, DataTable, EmptyState, PageHead, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
 import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
@@ -192,12 +192,12 @@ export default function AdminUtilities() {
                     { label: 'Unit', render: (t) => unitMap.get(t.unit_id) ?? `#${t.unit_id}` },
                     { label: 'Nominal', num: true, render: (t) => rupiah(parseFloat(t.nominal)) },
                     { label: 'Token', render: (t) => <span className="mono">{t.token_code ?? '-'}</span> },
-                    { label: 'Status', render: (t) => <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status}</Badge> },
+                    { label: 'Status', render: (t) => <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'success' ? 'Used (Success)' : t.status}</Badge> },
                   ]}
                   mobile={(t) => ({
                     title: <b>{t.invoice_number}</b>,
                     sub: `${unitMap.get(t.unit_id) ?? `#${t.unit_id}`} · ${rupiah(parseFloat(t.nominal))}`,
-                    end: <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status}</Badge>,
+                    end: <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'success' ? 'Used (Success)' : t.status}</Badge>,
                   })}
                 />
                 <Pagination
@@ -244,8 +244,8 @@ export default function AdminUtilities() {
             </div>
           ) : editTariff ? (
             <Section title="Ubah tarif">
-              <TextField label="Tarif per unit (Rp)" type="number" value={rateInput} onChange={setRateInput} />
-              <TextField label="Biaya admin (Rp)" type="number" value={feeInput} onChange={setFeeInput} />
+              <CurrencyField label="Tarif per unit (Rp)" value={rateInput} onChange={setRateInput} allowDecimal />
+              <CurrencyField label="Biaya admin (Rp)" value={feeInput} onChange={setFeeInput} allowDecimal />
               <Actions>
                 <button className="btn btn-primary btn-block" disabled={busy} onClick={() => void saveTariff()}>
                   {busy ? 'Menyimpan...' : 'Simpan tarif'}

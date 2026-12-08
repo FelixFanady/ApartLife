@@ -491,23 +491,30 @@ export default function Utilities() {
                   <span className="row-icon util-bolt">
                     <Icon name="bolt" size={20} />
                   </span>
-                  <div className="row-main">
-                    <div className="row-title">
-                      {rupiah(t.nominal)} <span className="text-xs text-muted">≈ {num(kwhOf(t.nominal), 1)} kWh</span>
+                    <div className="row-main">
+                      <div className="row-title">
+                        {rupiah(t.nominal)} <span className="text-xs text-muted">≈ {num(kwhOf(t.nominal), 1)} kWh</span>
+                      </div>
+                      <div className={`row-sub ${t.token_code ? 'token-code' : ''}`}>
+                        {t.token_code ? `${t.token_code} · Sudah ditambahkan ke meter` : 'Menunggu pembayaran'}
+                      </div>
                     </div>
-                    <div className={`row-sub ${t.token_code ? 'token-code' : ''}`}>{t.token_code ?? 'Menunggu pembayaran'}</div>
-                  </div>
-                  <div className="row-end">
-                    {t.token_code ? (
-                      <button className="btn btn-soft btn-sm" onClick={() => copy(t.id, t.token_code)} aria-label="Salin kode token">
-                        <Icon name={copiedId === t.id ? 'check' : 'copy'} size={15} />
-                        {copiedId === t.id ? 'Tersalin' : 'Salin'}
-                      </button>
-                    ) : (
-                      <Badge tone={t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'failed' ? 'Gagal' : 'Pending'}</Badge>
-                    )}
-                    <span className="text-xs text-muted">{t.invoice_number}</span>
-                  </div>
+                    <div className="row-end">
+                      {t.status === 'success' ? (
+                        <div className="row-flex" style={{ gap: 6 }}>
+                          <Badge tone="success">Sudah Digunakan</Badge>
+                          {t.token_code && (
+                            <button className="btn btn-soft btn-sm" onClick={() => copy(t.id, t.token_code)} aria-label="Salin kode token">
+                              <Icon name={copiedId === t.id ? 'check' : 'copy'} size={15} />
+                              {copiedId === t.id ? 'Tersalin' : 'Salin'}
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <Badge tone={t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'failed' ? 'Gagal' : 'Pending'}</Badge>
+                      )}
+                      <span className="text-xs text-muted">{t.invoice_number}</span>
+                    </div>
                 </div>
               ))}
             </div>

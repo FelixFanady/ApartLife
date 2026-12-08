@@ -159,6 +159,62 @@ export function TextField({
   )
 }
 
+function formatThousandsID(raw: string): string {
+  if (!raw) return ''
+  const [intPart, decPart] = raw.split('.')
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return decPart !== undefined ? `${formattedInt},${decPart}` : formattedInt
+}
+
+export function CurrencyField({
+  label,
+  value,
+  onChange,
+  placeholder = '0',
+  hint,
+  allowDecimal = false,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  hint?: string
+  allowDecimal?: boolean
+}) {
+  const handleChange = (input: string) => {
+    if (allowDecimal) {
+      const cleaned = input.replace(/[^0-9,]/g, '')
+      const parts = cleaned.split(',')
+      const intDigits = parts[0].replace(/^0+(?=\d)/, '')
+      if (parts.length > 1) {
+        onChange(`${intDigits || '0'}.${parts[1].slice(0, 2)}`)
+      } else {
+        onChange(intDigits)
+      }
+      return
+    }
+    const digits = input.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+    onChange(digits)
+  }
+
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className="input">
+        <span style={{ fontWeight: 700, color: 'var(--muted)', fontSize: 13 }}>Rp</span>
+        <input
+          type="text"
+          inputMode={allowDecimal ? 'decimal' : 'numeric'}
+          value={formatThousandsID(value)}
+          placeholder={placeholder}
+          onChange={(e) => handleChange(e.target.value)}
+        />
+      </span>
+      {hint && <span className="text-xs text-muted">{hint}</span>}
+    </label>
+  )
+}
+
 export function TextArea({ label, value, onChange, placeholder, maxLength = 300 }: {
   label: string
   value: string

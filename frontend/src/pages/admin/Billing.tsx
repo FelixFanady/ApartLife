@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Badge, rupiah } from '@/components/ui'
 import { Icon } from '@/components/Icon'
-import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
+import { Actions, AdminLayout, CurrencyField, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
 import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
@@ -218,7 +218,7 @@ export default function AdminBilling() {
                   options={Object.entries(invoiceTypeLabel).map(([k, v]) => ({ value: k, label: v }))}
                 />
               </label>
-              <TextField label="Nominal (Rp)" type="number" value={amount} onChange={setAmount} placeholder="1250000" />
+              <CurrencyField label="Nominal (Rp)" value={amount} onChange={setAmount} placeholder="1.250.000" />
               <TextField label="Jatuh tempo" type="date" value={dueDate} onChange={setDueDate} />
               <Actions>
                 <button className="btn btn-primary btn-block" disabled={busy || !unitId || !amount} onClick={() => void createInvoice()}>

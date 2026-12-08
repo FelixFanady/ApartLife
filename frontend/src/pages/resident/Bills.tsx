@@ -96,7 +96,7 @@ export default function Bills() {
     [apiItems],
   )
 
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>('unpaid')
   const [selectedId, setSelectedId] = useState('')
   const [active, setActive] = useState(false)
   const [sentId, setSentId] = useState<string | null>(null)
