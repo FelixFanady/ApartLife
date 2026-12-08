@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { Actions, AdminLayout, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, Stepper, SummaryStrip, Tabs, TextArea, fmtDate, match } from '@/components/AdminKit'
 import { useFeedback } from '@/components/Feedback'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { SkeletonCards } from '@/components/Skeleton'
 import { TSTEPS, TicketCard, byWorkOrder, isActiveTicket, stepIndex, tStepIcon, tStepLabel } from '@/components/TechKit'
 import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
@@ -60,6 +61,7 @@ export default function TechTickets() {
   }, [tickets, filter, q])
 
   const sel = tickets.find((t) => t.id === selId) ?? null
+  const pager = usePagination(rows, [filter, q])
 
   if (loadStatus === 'loading' && !apiTicketData) return <SkeletonCards count={4} />
 
@@ -110,7 +112,7 @@ export default function TechTickets() {
             <EmptyState icon="wrench" title="Tidak ada tiket" text={q ? 'Coba kata kunci lain.' : 'Belum ada tiket dengan status ini.'} />
           ) : (
             <div className="lq-grid tk-grid">
-              {rows.map((t) => (
+              {pager.pagedItems.map((t) => (
                 <TicketCard
                   key={t.id}
                   ticket={t}
@@ -123,6 +125,13 @@ export default function TechTickets() {
               ))}
             </div>
           )}
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
 
         <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.id} · dilaporkan ${fmtDate(sel.created_at.slice(0, 10))}` : undefined}>

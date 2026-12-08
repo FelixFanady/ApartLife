@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Badge, rupiah } from '@/components/ui'
 import { Actions, AdminLayout, DataTable, EmptyState, PageHead, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { createUtilityRecordApi, updateTariffApi, type ApiTariff } from '@/lib/api'
@@ -38,6 +39,9 @@ export default function AdminUtilities() {
     setAdding(false)
     setEditTariff(null)
   }, [])
+
+  const recordsPager = usePagination(records, [tab])
+  const tokensPager = usePagination(tokens, [tab])
 
   if (loadStatus === 'loading' && !apiRecords) return <SkeletonAdminTable cols={5} />
 
@@ -124,21 +128,30 @@ export default function AdminUtilities() {
             (records.length === 0 ? (
               <EmptyState icon="bolt" title="Belum ada pencatatan meter" text="Tambahkan pencatatan meter baru." />
             ) : (
-              <DataTable
-                rows={records}
-                cols={[
-                  { label: 'Unit', render: (r) => <b>{unitMap.get(r.unit_id) ?? `#${r.unit_id}`}</b> },
-                  { label: 'Jenis', render: (r) => (r.utility_type === 'electricity' ? 'Listrik' : 'Air') },
-                  { label: 'Meter', render: (r) => `${r.initial_meter} → ${r.final_meter}` },
-                  { label: 'Pemakaian', num: true, render: (r) => <b>{r.usage_total}</b> },
-                  { label: 'Tanggal', render: (r) => fmtDate(r.reading_date.slice(0, 10)) },
-                ]}
-                mobile={(r) => ({
-                  title: <b>{unitMap.get(r.unit_id) ?? `#${r.unit_id}`}</b>,
-                  sub: `${r.utility_type === 'electricity' ? 'Listrik' : 'Air'} · ${r.initial_meter} → ${r.final_meter}`,
-                  end: <b>{r.usage_total}</b>,
-                })}
-              />
+              <>
+                <DataTable
+                  rows={recordsPager.pagedItems}
+                  cols={[
+                    { label: 'Unit', render: (r) => <b>{unitMap.get(r.unit_id) ?? `#${r.unit_id}`}</b> },
+                    { label: 'Jenis', render: (r) => (r.utility_type === 'electricity' ? 'Listrik' : 'Air') },
+                    { label: 'Meter', render: (r) => `${r.initial_meter} → ${r.final_meter}` },
+                    { label: 'Pemakaian', num: true, render: (r) => <b>{r.usage_total}</b> },
+                    { label: 'Tanggal', render: (r) => fmtDate(r.reading_date.slice(0, 10)) },
+                  ]}
+                  mobile={(r) => ({
+                    title: <b>{unitMap.get(r.unit_id) ?? `#${r.unit_id}`}</b>,
+                    sub: `${r.utility_type === 'electricity' ? 'Listrik' : 'Air'} · ${r.initial_meter} → ${r.final_meter}`,
+                    end: <b>{r.usage_total}</b>,
+                  })}
+                />
+                <Pagination
+                  page={recordsPager.page}
+                  pageSize={recordsPager.pageSize}
+                  total={recordsPager.total}
+                  onPageChange={recordsPager.setPage}
+                  onPageSizeChange={recordsPager.setPageSize}
+                />
+              </>
             ))}
 
           {tab === 'tariffs' &&
@@ -171,21 +184,30 @@ export default function AdminUtilities() {
             (tokens.length === 0 ? (
               <EmptyState icon="bolt" title="Belum ada pembelian token" />
             ) : (
-              <DataTable
-                rows={tokens}
-                cols={[
-                  { label: 'Invoice', render: (t) => <b>{t.invoice_number}</b> },
-                  { label: 'Unit', render: (t) => unitMap.get(t.unit_id) ?? `#${t.unit_id}` },
-                  { label: 'Nominal', num: true, render: (t) => rupiah(parseFloat(t.nominal)) },
-                  { label: 'Token', render: (t) => <span className="mono">{t.token_code ?? '-'}</span> },
-                  { label: 'Status', render: (t) => <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status}</Badge> },
-                ]}
-                mobile={(t) => ({
-                  title: <b>{t.invoice_number}</b>,
-                  sub: `${unitMap.get(t.unit_id) ?? `#${t.unit_id}`} · ${rupiah(parseFloat(t.nominal))}`,
-                  end: <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status}</Badge>,
-                })}
-              />
+              <>
+                <DataTable
+                  rows={tokensPager.pagedItems}
+                  cols={[
+                    { label: 'Invoice', render: (t) => <b>{t.invoice_number}</b> },
+                    { label: 'Unit', render: (t) => unitMap.get(t.unit_id) ?? `#${t.unit_id}` },
+                    { label: 'Nominal', num: true, render: (t) => rupiah(parseFloat(t.nominal)) },
+                    { label: 'Token', render: (t) => <span className="mono">{t.token_code ?? '-'}</span> },
+                    { label: 'Status', render: (t) => <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status}</Badge> },
+                  ]}
+                  mobile={(t) => ({
+                    title: <b>{t.invoice_number}</b>,
+                    sub: `${unitMap.get(t.unit_id) ?? `#${t.unit_id}`} · ${rupiah(parseFloat(t.nominal))}`,
+                    end: <Badge tone={t.status === 'success' ? 'success' : t.status === 'failed' ? 'danger' : 'warning'}>{t.status}</Badge>,
+                  })}
+                />
+                <Pagination
+                  page={tokensPager.page}
+                  pageSize={tokensPager.pageSize}
+                  total={tokensPager.total}
+                  onPageChange={tokensPager.setPage}
+                  onPageSizeChange={tokensPager.setPageSize}
+                />
+              </>
             ))}
         </div>
 

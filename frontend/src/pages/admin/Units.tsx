@@ -1,33 +1,53 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
+import { Actions, AdminLayout, DataTable, EmptyState, PageHead, SearchBox, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { towers } from '@/lib/constants'
-import { createUnitApi, updateUnitApi, type ApiUnit } from '@/lib/api'
+import { createUnitApi, deleteUnitApi, updateUnitApi, type ApiUnit } from '@/lib/api'
 import { useApiUnits } from '@/lib/hooks'
 
 type TowerFilter = 'all' | 'B1' | 'B2' | 'B3'
 
 export default function Units() {
   const { data: apiUnits, status: loadStatus, reload } = useApiUnits()
-  const { busy, toast, runWithLock } = useFeedback()
+  const { busy, toast, runWithLock, confirmDelete } = useFeedback()
   const units = apiUnits ?? []
 
   const [tower, setTower] = useState<TowerFilter>('all')
   const [q, setQ] = useState('')
-  const [selId, setSelId] = useState<number | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [mode, setMode] = useState<'closed' | 'create' | 'edit'>('closed')
+  const [editId, setEditId] = useState<number | null>(null)
 
-  const [newNum, setNewNum] = useState('')
-  const [newTower, setNewTower] = useState<'B1' | 'B2' | 'B3'>('B1')
-  const [newFloor, setNewFloor] = useState('1')
+  const [unitNumber, setUnitNumber] = useState('')
+  const [towerBlock, setTowerBlock] = useState<'B1' | 'B2' | 'B3'>('B1')
+  const [floor, setFloor] = useState('1')
+  const [unitStatus, setUnitStatus] = useState<'occupied' | 'vacant'>('vacant')
 
   const close = useCallback(() => {
-    setSelId(null)
-    setAdding(false)
+    setMode('closed')
+    setEditId(null)
   }, [])
+
+  const openCreate = () => {
+    setEditId(null)
+    setUnitNumber('')
+    setTowerBlock('B1')
+    setFloor('1')
+    setUnitStatus('vacant')
+    setMode('create')
+  }
+
+  const openEdit = (u: ApiUnit) => {
+    setEditId(u.id)
+    setUnitNumber(u.unit_number)
+    setTowerBlock(u.tower_block as 'B1' | 'B2' | 'B3')
+    setFloor(String(u.floor))
+    setUnitStatus(u.status as 'occupied' | 'vacant')
+    setMode('edit')
+  }
 
   const rows = useMemo(
     () =>
@@ -39,59 +59,67 @@ export default function Units() {
     [units, tower, q],
   )
 
-  const sel = units.find((u) => u.id === selId) ?? null
   const occupied = units.filter((u) => u.status === 'occupied').length
+  const pager = usePagination(rows, [tower, q])
 
-  if (loadStatus === 'loading' && !apiUnits) return <SkeletonAdminTable cols={4} />
+  if (loadStatus === 'loading' && !apiUnits) return <SkeletonAdminTable cols={5} />
 
-  const toggleStatus = async (u: ApiUnit) => {
-    const next = u.status === 'occupied' ? 'vacant' : 'occupied'
+  const saveUnit = async () => {
+    const floorNum = Number(floor)
+    if (!unitNumber.trim() || !Number.isFinite(floorNum) || floorNum <= 0) return
     await runWithLock(async () => {
       try {
-        await updateUnitApi(u.id, { status: next })
+        if (mode === 'create') {
+          await createUnitApi({
+            unit_number: unitNumber.trim().toUpperCase(),
+            tower_block: towerBlock,
+            floor: floorNum,
+            status: unitStatus,
+          })
+          toast(`Unit ${unitNumber.trim().toUpperCase()} berhasil ditambahkan.`, 'success')
+        } else if (mode === 'edit' && editId !== null) {
+          await updateUnitApi(editId, {
+            unit_number: unitNumber.trim().toUpperCase(),
+            tower_block: towerBlock,
+            floor: floorNum,
+            status: unitStatus,
+          })
+          toast(`Unit ${unitNumber.trim().toUpperCase()} berhasil diperbarui.`, 'success')
+        }
         reload()
-        toast(`Status unit ${u.unit_number} diubah menjadi ${next === 'occupied' ? 'Dihuni' : 'Kosong'}.`, 'success')
+        close()
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'Gagal mengubah status unit.', 'error')
+        toast(err instanceof Error ? err.message : 'Gagal menyimpan data unit.', 'error')
       }
-    }, 'Memperbarui status unit...')
+    }, 'Menyimpan data unit...')
   }
 
-  const createUnit = async () => {
-    const floorNum = Number(newFloor)
-    if (!newNum.trim() || !Number.isFinite(floorNum) || floorNum <= 0) return
+  const removeUnit = async (u: ApiUnit) => {
+    const ok = await confirmDelete({
+      title: `Hapus unit ${u.unit_number}?`,
+      item: `Unit ${u.unit_number} · Tower ${u.tower_block} · Lt. ${u.floor}`,
+      message: 'Data tagihan, kartu RFID, dan catatan utilitas milik unit ini juga akan ikut terhapus.',
+    })
+    if (!ok) return
     await runWithLock(async () => {
       try {
-        await createUnitApi({
-          unit_number: newNum.trim().toUpperCase(),
-          tower_block: newTower,
-          floor: floorNum,
-          status: 'vacant',
-        })
+        await deleteUnitApi(u.id)
         reload()
-        setNewNum('')
-        setNewFloor('1')
-        setAdding(false)
-        toast(`Unit ${newNum.trim().toUpperCase()} berhasil ditambahkan.`, 'success')
+        if (editId === u.id) close()
+        toast(`Unit ${u.unit_number} berhasil dihapus.`, 'info')
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'Gagal menambahkan unit.', 'error')
+        toast(err instanceof Error ? err.message : 'Gagal menghapus unit.', 'error')
       }
-    }, 'Menyimpan unit baru...')
+    }, 'Menghapus unit...')
   }
 
   return (
     <div className="adm">
       <PageHead
         title="Unit Hunian"
-        desc="Kelola unit apartemen per tower dan lantai."
+        desc="Kelola unit apartemen per tower dan lantai (Tambah, Edit, Hapus)."
         action={
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => {
-              setSelId(null)
-              setAdding(true)
-            }}
-          >
+          <button className="btn btn-primary btn-sm" onClick={openCreate}>
             + Tambah unit
           </button>
         }
@@ -105,7 +133,7 @@ export default function Units() {
         ]}
       />
 
-      <AdminLayout panelOpen={!!sel || adding}>
+      <AdminLayout panelOpen={mode !== 'closed'}>
         <div className="adm-main">
           <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <Tabs
@@ -123,12 +151,9 @@ export default function Units() {
             <EmptyState icon="building" title="Belum ada unit" text="Tambahkan unit baru untuk mulai mengelola." />
           ) : (
             <DataTable
-              rows={rows}
-              selectedId={selId}
-              onRow={(u) => {
-                setAdding(false)
-                setSelId(selId === u.id ? null : u.id)
-              }}
+              rows={pager.pagedItems}
+              selectedId={editId}
+              onRow={openEdit}
               cols={[
                 { label: 'Unit', render: (u) => <b>{u.unit_number}</b> },
                 { label: 'Tower', render: (u) => `Tower ${u.tower_block}` },
@@ -136,6 +161,19 @@ export default function Units() {
                 {
                   label: 'Status',
                   render: (u) => <Badge tone={u.status === 'occupied' ? 'success' : 'neutral'}>{u.status === 'occupied' ? 'Dihuni' : 'Kosong'}</Badge>,
+                },
+                {
+                  label: 'Aksi',
+                  render: (u) => (
+                    <div className="row-flex" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                      <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => openEdit(u)}>
+                        Edit
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void removeUnit(u)}>
+                        Hapus
+                      </button>
+                    </div>
+                  ),
                 },
               ]}
               mobile={(u) => ({
@@ -145,47 +183,59 @@ export default function Units() {
               })}
             />
           )}
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
 
-        <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Tambah unit baru' : `Unit ${sel?.unit_number ?? ''}`}>
-          {adding ? (
+        <SidePanel open={mode !== 'closed'} onClose={close} title={mode === 'create' ? 'Tambah unit baru' : `Edit unit ${unitNumber}`}>
+          {mode !== 'closed' && (
             <div className="stack">
-              <TextField label="Nomor unit" value={newNum} onChange={setNewNum} placeholder="Contoh: B1-0901" />
+              <TextField label="Nomor unit" value={unitNumber} onChange={setUnitNumber} placeholder="Contoh: B1-0901" />
               <div className="field">
                 <span className="field-label">Tower</span>
                 <Select
-                  value={newTower}
-                  onChange={(v) => setNewTower(v as 'B1' | 'B2' | 'B3')}
+                  value={towerBlock}
+                  onChange={(v) => setTowerBlock(v as 'B1' | 'B2' | 'B3')}
                   options={towers.map((t) => ({ value: t, label: `Tower ${t}` }))}
                 />
               </div>
-              <TextField label="Lantai" type="number" value={newFloor} onChange={setNewFloor} />
-              <Actions>
-                <button className="btn btn-primary btn-block" disabled={busy || !newNum.trim()} onClick={() => void createUnit()}>
-                  {busy ? 'Menyimpan...' : 'Simpan unit'}
-                </button>
-              </Actions>
-            </div>
-          ) : sel ? (
-            <div className="stack">
-              <Section title="Informasi unit">
-                <KV
-                  items={[
-                    ['ID', `#${sel.id}`],
-                    ['Nomor Unit', sel.unit_number],
-                    ['Tower', `Tower ${sel.tower_block}`],
-                    ['Lantai', `Lantai ${sel.floor}`],
-                    ['Status', <Badge key="s" tone={sel.status === 'occupied' ? 'success' : 'neutral'}>{sel.status === 'occupied' ? 'Dihuni' : 'Kosong'}</Badge>],
+              <TextField label="Lantai" type="number" value={floor} onChange={setFloor} />
+              <div className="field">
+                <span className="field-label">Status</span>
+                <Select
+                  value={unitStatus}
+                  onChange={(v) => setUnitStatus(v as 'occupied' | 'vacant')}
+                  options={[
+                    { value: 'vacant', label: 'Kosong' },
+                    { value: 'occupied', label: 'Dihuni' },
                   ]}
                 />
-              </Section>
+              </div>
               <Actions>
-                <button className="btn btn-soft btn-block" disabled={busy} onClick={() => void toggleStatus(sel)}>
-                  {busy ? 'Memperbarui...' : sel.status === 'occupied' ? 'Tandai Kosong' : 'Tandai Dihuni'}
+                <button className="btn btn-primary btn-block" disabled={busy || !unitNumber.trim()} onClick={() => void saveUnit()}>
+                  {busy ? 'Menyimpan...' : mode === 'create' ? 'Simpan unit' : 'Simpan perubahan'}
                 </button>
+                {mode === 'edit' && editId !== null && (
+                  <button
+                    className="btn btn-ghost btn-block"
+                    style={{ color: 'var(--danger)' }}
+                    disabled={busy}
+                    onClick={() => {
+                      const target = units.find((u) => u.id === editId)
+                      if (target) void removeUnit(target)
+                    }}
+                  >
+                    Hapus unit
+                  </button>
+                )}
               </Actions>
             </div>
-          ) : null}
+          )}
         </SidePanel>
       </AdminLayout>
     </div>

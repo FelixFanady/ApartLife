@@ -4,6 +4,7 @@ import { Icon, type IconName } from '@/components/Icon'
 import { Badge, BarChart, SectionHead, rupiah } from '@/components/ui'
 import { EmptyState } from '@/components/PageKit'
 import { useFeedback } from '@/components/Feedback'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { SkeletonUtilities } from '@/components/Skeleton'
 import { TOKEN_NOMINALS, paymentStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
@@ -174,6 +175,10 @@ export default function Utilities() {
   const digits = String(Math.floor(sel?.final_meter ?? 0)).padStart(6, '0').split('')
   const firstSignificant = digits.findIndex((d) => d !== '0')
 
+  const reversedRecords = useMemo(() => [...records].reverse(), [records])
+  const recordsPager = usePagination(reversedRecords, [type])
+  const tokensPager = usePagination(tokens, [type])
+
   if ((tStatus === 'loading' && !apiTariffsRaw) || (eStatus === 'loading' && !apiRecordsElec)) {
     return <SkeletonUtilities />
   }
@@ -319,7 +324,7 @@ export default function Utilities() {
                     </tr>
                   </thead>
                   <tbody>
-                    {[...records].reverse().map((r) => {
+                    {recordsPager.pagedItems.map((r) => {
                       const i = records.indexOf(r)
                       return (
                         <tr key={r.id} className={`clickable ${i === selIdx ? 'sel' : ''}`} onClick={() => setSelIdx(i)}>
@@ -340,7 +345,7 @@ export default function Utilities() {
                 </table>
               </div>
               <div className="list mobile-list">
-                {[...records].reverse().map((r) => {
+                {recordsPager.pagedItems.map((r) => {
                   const i = records.indexOf(r)
                   return (
                     <button key={r.id} className={`record-row ${i === selIdx ? 'sel' : ''}`} onClick={() => setSelIdx(i)}>
@@ -360,6 +365,13 @@ export default function Utilities() {
                   )
                 })}
               </div>
+              <Pagination
+                page={recordsPager.page}
+                pageSize={recordsPager.pageSize}
+                total={recordsPager.total}
+                onPageChange={recordsPager.setPage}
+                onPageSizeChange={recordsPager.setPageSize}
+              />
             </>
           )}
         </section>
@@ -474,7 +486,7 @@ export default function Utilities() {
             <EmptyState icon="bolt" title="Belum ada pembelian token" />
           ) : (
             <div className="list">
-              {tokens.map((t) => (
+              {tokensPager.pagedItems.map((t) => (
                 <div key={t.id} className="row token-row">
                   <span className="row-icon util-bolt">
                     <Icon name="bolt" size={20} />
@@ -500,6 +512,13 @@ export default function Utilities() {
               ))}
             </div>
           )}
+          <Pagination
+            page={tokensPager.page}
+            pageSize={tokensPager.pageSize}
+            total={tokensPager.total}
+            onPageChange={tokensPager.setPage}
+            onPageSizeChange={tokensPager.setPageSize}
+          />
         </section>
       )}
     </div>

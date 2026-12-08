@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { Badge, rupiah } from '@/components/ui'
 import { useFeedback } from '@/components/Feedback'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { SkeletonBills } from '@/components/Skeleton'
 import { TODAY, invoiceTypeLabel, paymentStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
@@ -121,11 +122,12 @@ export default function Bills() {
   const count: Record<Filter, number> = { all: sorted.length, unpaid: unpaid.length, pending_verification: pending.length, paid: paid.length }
 
   const shown = filter === 'all' ? sorted : sorted.filter((i) => i.payment_status === filter)
+  const pager = usePagination(shown, [filter])
   const groups = useMemo(() => {
     const map = new Map<string, InvoiceItem[]>()
-    shown.forEach((inv) => map.set(periodOf(inv), [...(map.get(periodOf(inv)) ?? []), inv]))
+    pager.pagedItems.forEach((inv) => map.set(periodOf(inv), [...(map.get(periodOf(inv)) ?? []), inv]))
     return [...map.entries()]
-  }, [shown])
+  }, [pager.pagedItems])
 
   const selected = list.find((i) => i.id === selectedId) ?? sorted[0]
 
@@ -259,6 +261,14 @@ export default function Bills() {
             </div>
           </section>
         ))}
+
+        <Pagination
+          page={pager.page}
+          pageSize={pager.pageSize}
+          total={pager.total}
+          onPageChange={pager.setPage}
+          onPageSizeChange={pager.setPageSize}
+        />
       </div>
 
       {active && <div className="scrim m-only" onClick={() => setActive(false)} />}

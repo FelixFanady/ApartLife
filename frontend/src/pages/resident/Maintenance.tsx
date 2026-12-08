@@ -14,6 +14,7 @@ import {
   Upload,
 } from '@/components/PageKit'
 import { useFeedback } from '@/components/Feedback'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { SkeletonCards } from '@/components/Skeleton'
 import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
@@ -50,6 +51,7 @@ export default function Maintenance() {
   const active = list.find(isActive)
   const activeIdx = active ? steps.indexOf(active.status) : -1
   const shown = list.filter((t) => filter === 'all' || (filter === 'active' ? isActive(t) : !isActive(t)))
+  const pager = usePagination(shown, [filter])
   const counts = { all: list.length, active: list.filter(isActive).length, done: list.filter((t) => !isActive(t)).length }
   const canSubmit = title.trim().length >= 4 && desc.trim().length >= 10
 
@@ -147,7 +149,7 @@ export default function Maintenance() {
               <EmptyState icon="check" title="Tidak ada laporan" />
             ) : (
               <div className="list">
-                {shown.map((t) => {
+                {pager.pagedItems.map((t) => {
                   const c = ticketCategory[t.category] ?? ticketCategory['no issue']
                   const st = ticketStatus[t.status] ?? { label: t.status, tone: 'neutral' as const }
                   const open = openId === t.id
@@ -230,6 +232,13 @@ export default function Maintenance() {
                 })}
               </div>
             )}
+            <Pagination
+              page={pager.page}
+              pageSize={pager.pageSize}
+              total={pager.total}
+              onPageChange={pager.setPage}
+              onPageSizeChange={pager.setPageSize}
+            />
           </section>
         </div>
 

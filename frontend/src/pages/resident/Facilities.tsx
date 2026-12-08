@@ -3,6 +3,7 @@ import { Icon } from '@/components/Icon'
 import { Badge, SectionHead } from '@/components/ui'
 import { EmptyState, PageHead } from '@/components/PageKit'
 import { useFeedback } from '@/components/Feedback'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { SkeletonCards } from '@/components/Skeleton'
 import { TODAY } from '@/lib/constants'
 import { apiCancelBooking, apiCreateBooking, useApiBookings, useApiFacilities, useApiFacilityAvailability } from '@/lib/hooks'
@@ -56,14 +57,24 @@ export default function ResidentFacilities() {
   const slots = useMemo(
     () =>
       (apiSlots ?? []).map((s) => {
+        const start = s.start_time.slice(0, 5)
+        const end = s.end_time.slice(0, 5)
         const available = s.is_available !== undefined ? s.is_available : (s.remaining ?? 0) > 0
+        const alreadyBooked = bookings.some(
+          (b) =>
+            b.status === 'confirmed' &&
+            b.facility_id === f?.id &&
+            b.booking_date === date &&
+            b.start_time.slice(0, 5) < end &&
+            b.end_time.slice(0, 5) > start,
+        )
         return {
-          start: s.start_time.slice(0, 5),
-          end: s.end_time.slice(0, 5),
-          off: !available,
+          start,
+          end,
+          off: !available || alreadyBooked,
         }
       }),
-    [apiSlots],
+    [apiSlots, bookings, f?.id, date],
   )
 
   const calTitle = new Date(calMonth.year, calMonth.month, 1).toLocaleDateString('id-ID', {
@@ -84,6 +95,7 @@ export default function ResidentFacilities() {
     .filter((b) => b.status === 'confirmed')
     .sort((a, b) => (a.booking_date + a.start_time).localeCompare(b.booking_date + b.start_time))
   const cancelledCount = bookings.filter((b) => b.status === 'cancelled').length
+  const bookPager = usePagination(upcoming, [])
 
   useEffect(() => {
     if (!sheet) return
@@ -275,7 +287,7 @@ export default function ResidentFacilities() {
               </div>
             ) : (
               <div className="list">
-                {upcoming.map((b) => {
+                {bookPager.pagedItems.map((b) => {
                   const fx = facilities.find((x) => x.id === b.facility_id)
                   const d = dateOf(b.booking_date)
                   return (
@@ -311,6 +323,13 @@ export default function ResidentFacilities() {
                 })}
               </div>
             )}
+            <Pagination
+              page={bookPager.page}
+              pageSize={bookPager.pageSize}
+              total={bookPager.total}
+              onPageChange={bookPager.setPage}
+              onPageSizeChange={bookPager.setPageSize}
+            />
           </section>
         </div>
 

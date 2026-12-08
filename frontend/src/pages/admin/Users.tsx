@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
+import { Actions, AdminLayout, DataTable, EmptyState, PageHead, SearchBox, SidePanel, SummaryStrip, Tabs, TextField } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
-import { createProfileApi } from '@/lib/api'
+import { createProfileApi, deleteProfileApi, updateProfileApi, type ApiProfile } from '@/lib/api'
 import { useApiProfiles, useApiUnits } from '@/lib/hooks'
 
 type RoleFilter = 'all' | 'admin' | 'resident' | 'technician'
@@ -18,15 +19,15 @@ const roleTone: Record<string, 'info' | 'success' | 'warning'> = {
 export default function AdminUsers() {
   const { data: apiProfiles, status: loadStatus, reload } = useApiProfiles()
   const { data: apiUnits } = useApiUnits()
-  const { busy, toast, runWithLock } = useFeedback()
+  const { busy, toast, runWithLock, confirmDelete } = useFeedback()
 
   const users = apiProfiles ?? []
   const units = apiUnits ?? []
 
   const [role, setRole] = useState<RoleFilter>('all')
   const [q, setQ] = useState('')
-  const [selId, setSelId] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [mode, setMode] = useState<'closed' | 'create' | 'edit'>('closed')
+  const [editId, setEditId] = useState<string | null>(null)
 
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
@@ -37,9 +38,33 @@ export default function AdminUsers() {
   const [resType, setResType] = useState<'Deposit Only' | 'Deposit + Monthly Rent'>('Deposit + Monthly Rent')
 
   const close = useCallback(() => {
-    setSelId(null)
-    setAdding(false)
+    setMode('closed')
+    setEditId(null)
   }, [])
+
+  const openCreate = () => {
+    setEditId(null)
+    setFullName('')
+    setPhone('')
+    setEmail('')
+    setPassword('')
+    setNewRole('resident')
+    setUnitId('')
+    setResType('Deposit + Monthly Rent')
+    setMode('create')
+  }
+
+  const openEdit = (u: ApiProfile) => {
+    setEditId(u.id)
+    setFullName(u.full_name)
+    setPhone(u.phone_number ?? '')
+    setEmail(u.email ?? '')
+    setPassword('')
+    setNewRole(u.role as 'admin' | 'resident' | 'technician')
+    setUnitId(u.unit_id ? String(u.unit_id) : '')
+    setResType((u.resident_type as 'Deposit Only' | 'Deposit + Monthly Rent') ?? 'Deposit + Monthly Rent')
+    setMode('edit')
+  }
 
   const rows = useMemo(
     () =>
@@ -51,55 +76,70 @@ export default function AdminUsers() {
     [users, role, q],
   )
 
-  const sel = users.find((u) => u.id === selId) ?? null
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u.unit_number])), [units])
+  const pager = usePagination(rows, [role, q])
 
-  if (loadStatus === 'loading' && !apiProfiles) return <SkeletonAdminTable cols={4} />
+  if (loadStatus === 'loading' && !apiProfiles) return <SkeletonAdminTable cols={5} />
 
-  const createUser = async () => {
+  const saveUser = async () => {
     if (!fullName.trim() || !phone.trim()) return
-    const trimmedEmail = email.trim()
-    if ((trimmedEmail || password) && password.length < 8) {
-      toast('Password minimal 8 karakter jika akun login diisi.', 'error')
-      return
-    }
     await runWithLock(async () => {
       try {
-        await createProfileApi({
-          full_name: fullName.trim(),
-          phone_number: phone.trim(),
-          role: newRole,
-          unit_id: newRole === 'resident' && unitId ? Number(unitId) : null,
-          resident_type: newRole === 'resident' ? resType : null,
-          email: trimmedEmail || undefined,
-          password: password || undefined,
-        })
+        if (mode === 'create') {
+          await createProfileApi({
+            full_name: fullName.trim(),
+            phone_number: phone.trim(),
+            role: newRole,
+            unit_id: newRole === 'resident' && unitId ? Number(unitId) : null,
+            resident_type: newRole === 'resident' ? resType : null,
+            email: email.trim(),
+            password,
+          })
+          toast(`Pengguna ${fullName.trim()} berhasil ditambahkan.`, 'success')
+        } else if (mode === 'edit' && editId) {
+          await updateProfileApi(editId, {
+            full_name: fullName.trim(),
+            phone_number: phone.trim(),
+            role: newRole,
+            unit_id: newRole === 'resident' && unitId ? Number(unitId) : null,
+            resident_type: newRole === 'resident' ? resType : null,
+          })
+          toast(`Pengguna ${fullName.trim()} berhasil diperbarui.`, 'success')
+        }
         reload()
-        setFullName('')
-        setPhone('')
-        setEmail('')
-        setPassword('')
-        setAdding(false)
-        toast(`Pengguna ${fullName.trim()} berhasil ditambahkan.`, 'success')
+        close()
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'Gagal menambahkan pengguna.', 'error')
+        toast(err instanceof Error ? err.message : 'Gagal menyimpan data pengguna.', 'error')
       }
-    }, 'Menyimpan pengguna...')
+    }, 'Menyimpan data pengguna...')
+  }
+
+  const removeUser = async (u: ApiProfile) => {
+    const ok = await confirmDelete({
+      title: `Hapus pengguna ${u.full_name}?`,
+      item: `${u.full_name} (${u.role})`,
+      message: 'Akun dan profil pengguna ini akan dihapus permanen dari sistem.',
+    })
+    if (!ok) return
+    await runWithLock(async () => {
+      try {
+        await deleteProfileApi(u.id)
+        reload()
+        if (editId === u.id) close()
+        toast(`Pengguna ${u.full_name} berhasil dihapus.`, 'info')
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'Gagal menghapus pengguna.', 'error')
+      }
+    }, 'Menghapus pengguna...')
   }
 
   return (
     <div className="adm">
       <PageHead
         title="Pengguna"
-        desc="Kelola akun admin, penghuni, dan teknisi."
+        desc="Kelola akun admin, penghuni, dan teknisi (Tambah, Edit, Hapus)."
         action={
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => {
-              setSelId(null)
-              setAdding(true)
-            }}
-          >
+          <button className="btn btn-primary btn-sm" onClick={openCreate}>
             + Tambah pengguna
           </button>
         }
@@ -113,7 +153,7 @@ export default function AdminUsers() {
         ]}
       />
 
-      <AdminLayout panelOpen={!!sel || adding}>
+      <AdminLayout panelOpen={mode !== 'closed'}>
         <div className="adm-main">
           <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <Tabs
@@ -133,29 +173,46 @@ export default function AdminUsers() {
             <EmptyState icon="users" title="Tidak ada pengguna" text="Belum ada data pengguna yang sesuai." />
           ) : (
             <DataTable
-              rows={rows}
-              selectedId={selId}
-              onRow={(u) => {
-                setAdding(false)
-                setSelId(selId === u.id ? null : u.id)
-              }}
+              rows={pager.pagedItems}
+              selectedId={editId}
+              onRow={openEdit}
               cols={[
                 { label: 'Nama', render: (u) => <b>{u.full_name}</b> },
                 { label: 'Role', render: (u) => <Badge tone={roleTone[u.role] ?? 'neutral'}>{u.role}</Badge> },
                 { label: 'Unit', render: (u) => (u.unit_id ? unitMap.get(u.unit_id) ?? `#${u.unit_id}` : '-') },
-                { label: 'Telepon', render: (u) => u.phone_number },
+                { label: 'Telepon', render: (u) => u.phone_number ?? '-' },
+                {
+                  label: 'Aksi',
+                  render: (u) => (
+                    <div className="row-flex" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                      <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => openEdit(u)}>
+                        Edit
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void removeUser(u)}>
+                        Hapus
+                      </button>
+                    </div>
+                  ),
+                },
               ]}
               mobile={(u) => ({
                 title: <b>{u.full_name}</b>,
-                sub: `${u.phone_number}${u.unit_id ? ` · ${unitMap.get(u.unit_id) ?? `#${u.unit_id}`}` : ''}`,
+                sub: `${u.phone_number ?? '-'}${u.unit_id ? ` · ${unitMap.get(u.unit_id) ?? `#${u.unit_id}`}` : ''}`,
                 end: <Badge tone={roleTone[u.role] ?? 'neutral'}>{u.role}</Badge>,
               })}
             />
           )}
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
 
-        <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Tambah pengguna' : sel?.full_name ?? ''}>
-          {adding ? (
+        <SidePanel open={mode !== 'closed'} onClose={close} title={mode === 'create' ? 'Tambah pengguna' : `Edit ${fullName}`}>
+          {mode !== 'closed' && (
             <div className="stack">
               <TextField label="Nama lengkap" value={fullName} onChange={setFullName} placeholder="Nama lengkap" />
               <TextField label="No. telepon" value={phone} onChange={setPhone} placeholder="0812..." />
@@ -195,29 +252,32 @@ export default function AdminUsers() {
                   </div>
                 </>
               )}
-              <TextField label="Email login (opsional)" type="email" value={email} onChange={setEmail} placeholder="user@hunianhub.id" />
-              <TextField label="Password login (opsional)" type="password" value={password} onChange={setPassword} placeholder="Min. 8 karakter" />
+              {mode === 'create' && (
+                <>
+                  <TextField label="Email login (opsional)" type="email" value={email} onChange={setEmail} placeholder="user@hunianhub.id" />
+                  <TextField label="Password login (opsional)" type="password" value={password} onChange={setPassword} placeholder="Min. 8 karakter" />
+                </>
+              )}
               <Actions>
-                <button className="btn btn-primary btn-block" disabled={busy || !fullName.trim() || !phone.trim()} onClick={() => void createUser()}>
-                  {busy ? 'Menyimpan...' : 'Simpan pengguna'}
+                <button className="btn btn-primary btn-block" disabled={busy || !fullName.trim() || !phone.trim()} onClick={() => void saveUser()}>
+                  {busy ? 'Menyimpan...' : mode === 'create' ? 'Simpan pengguna' : 'Simpan perubahan'}
                 </button>
+                {mode === 'edit' && editId && (
+                  <button
+                    className="btn btn-ghost btn-block"
+                    style={{ color: 'var(--danger)' }}
+                    disabled={busy}
+                    onClick={() => {
+                      const target = users.find((u) => u.id === editId)
+                      if (target) void removeUser(target)
+                    }}
+                  >
+                    Hapus pengguna
+                  </button>
+                )}
               </Actions>
             </div>
-          ) : sel ? (
-            <Section title="Profil pengguna">
-              <KV
-                items={[
-                  ['ID', sel.id],
-                  ['Nama', sel.full_name],
-                  ['Login / Email', sel.email ?? '-'],
-                  ['Role', <Badge key="r" tone={roleTone[sel.role] ?? 'neutral'}>{sel.role}</Badge>],
-                  ['Telepon', sel.phone_number],
-                  ['Unit', sel.unit_id ? unitMap.get(sel.unit_id) ?? `#${sel.unit_id}` : '-'],
-                  ['Tipe', sel.resident_type ?? '-'],
-                ]}
-              />
-            </Section>
-          ) : null}
+          )}
         </SidePanel>
       </AdminLayout>
     </div>

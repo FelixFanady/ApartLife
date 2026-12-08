@@ -3,6 +3,7 @@ import { Badge, rupiah } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { TODAY, invoiceTypeLabel, paymentStatus } from '@/lib/constants'
@@ -59,6 +60,7 @@ export default function AdminBilling() {
   )
 
   const sel = invoices.find((i) => i.id === selId) ?? null
+  const pager = usePagination(rows, [status, q])
 
   if (loadStatus === 'loading' && !apiInvoices) return <SkeletonAdminTable cols={5} />
   const pendingCount = invoices.filter((i) => i.payment_status === 'pending_verification').length
@@ -158,7 +160,7 @@ export default function AdminBilling() {
             <EmptyState icon="receipt" title="Belum ada tagihan" text="Tagihan yang diterbitkan akan muncul di sini." />
           ) : (
             <DataTable
-              rows={rows}
+              rows={pager.pagedItems}
               selectedId={selId}
               onRow={(i) => {
                 setAdding(false)
@@ -187,6 +189,13 @@ export default function AdminBilling() {
               }}
             />
           )}
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
 
         <SidePanel open={!!sel || adding} onClose={close} title={adding ? 'Buat tagihan baru' : sel?.invoice_number ?? ''}>

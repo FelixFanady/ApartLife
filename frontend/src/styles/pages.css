@@ -99,11 +99,11 @@
   font-variant-numeric: tabular-nums;
 }
 .plate small { font-size: 9px; letter-spacing: 0.15em; opacity: 0.7; font-weight: 700; }
-.veh-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.veh-card { display: grid; gap: 14px; padding: 16px; }
+.veh-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.veh-card { display: grid; gap: 14px; padding: 18px; min-width: 0; overflow: hidden; }
 .veh-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.slot-box { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); }
-.slot-box b { font-size: 18px; font-weight: 800; letter-spacing: 0.02em; }
+.slot-box { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
+.slot-box b { font-size: 14px; font-weight: 800; letter-spacing: 0.03em; word-break: break-all; }
 
 /* Lost & found */
 .lf-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

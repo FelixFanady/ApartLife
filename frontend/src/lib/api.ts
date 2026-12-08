@@ -369,6 +369,10 @@ export function updateFacilityApi(id: string, body: Partial<Omit<ApiFacility, 'i
   return api.patch<ApiFacility>(`/api/v1/facilities/${id}`, body)
 }
 
+export function deleteFacilityApi(id: string) {
+  return api.delete(`/api/v1/facilities/${id}`)
+}
+
 export type ApiBooking = {
   id: string
   facility_id: string
@@ -427,6 +431,10 @@ export function updateUnitApi(id: number, body: Partial<Omit<ApiUnit, 'id'>>) {
   return api.patch<ApiUnit>(`/api/v1/units/${id}`, body)
 }
 
+export function deleteUnitApi(id: number) {
+  return api.delete(`/api/v1/units/${id}`)
+}
+
 export type ApiProfile = {
   id: string
   full_name: string
@@ -459,6 +467,10 @@ export function createProfileApi(body: {
 
 export function updateProfileApi(id: string, body: Partial<Omit<ApiProfile, 'id' | 'email'>>) {
   return api.patch<ApiProfile>(`/api/v1/profiles/${id}`, body)
+}
+
+export function deleteProfileApi(id: string) {
+  return api.delete<{ deleted: boolean }>(`/api/v1/profiles/${id}`)
 }
 
 export type ApiAccessCard = {

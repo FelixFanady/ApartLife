@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
 import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, fmtDate, match } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
+import { Pagination, usePagination } from '@/components/Pagination'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
@@ -36,6 +37,7 @@ export default function AdminMaintenance() {
   )
 
   const sel = tickets.find((t) => t.id === selId) ?? null
+  const pager = usePagination(rows, [status, q])
 
   if (loadStatus === 'loading' && !apiTickets) return <SkeletonAdminTable cols={5} />
 
@@ -97,7 +99,7 @@ export default function AdminMaintenance() {
             <EmptyState icon="wrench" title="Tidak ada tiket" text="Laporan kerusakan dari penghuni akan tampil di sini." />
           ) : (
             <DataTable
-              rows={rows}
+              rows={pager.pagedItems}
               selectedId={selId}
               onRow={(t) => {
                 setSelId(selId === t.id ? null : t.id)
@@ -117,6 +119,13 @@ export default function AdminMaintenance() {
               })}
             />
           )}
+          <Pagination
+            page={pager.page}
+            pageSize={pager.pageSize}
+            total={pager.total}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
         </div>
 
         <SidePanel open={!!sel} onClose={close} title={sel?.title ?? ''} sub={sel ? `${sel.id} · ${fmtDate(sel.created_at.slice(0, 10))}` : undefined}>
