@@ -12,11 +12,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://160.19.167.37:8080',
+        target: 'https://apartlife-backend-production.up.railway.app',
         changeOrigin: true,
       },
       '/healthz': {
-        target: 'http://160.19.167.37:8080',
+        target: 'https://apartlife-backend-production.up.railway.app',
         changeOrigin: true,
       },
     },
