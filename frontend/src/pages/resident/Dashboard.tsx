@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/Icon'
-import { Badge, BarChart, ListRow, SectionHead, StatTile, rupiah } from '@/components/ui'
+import { Badge, BarChart, ListRow, SectionHead, rupiah } from '@/components/ui'
 import { Stepper } from '@/components/PageKit'
 import { SkeletonDashboard } from '@/components/Skeleton'
 import { invoiceTypeLabel, ticketStatus } from '@/lib/constants'
@@ -11,7 +11,6 @@ import {
   useApiInvoices,
   useApiMe,
   useApiTickets,
-  useApiTokenPurchases,
   useApiUtilityRecords,
 } from '@/lib/hooks'
 
@@ -43,7 +42,6 @@ export default function ResidentDashboard() {
   const uid = session?.unitId ?? me?.unit?.id ?? undefined
 
   const { data: apiInvoices } = useApiInvoices(uid ? { unit_id: uid } : undefined)
-  const { data: apiTokens } = useApiTokenPurchases(uid ? { unit_id: uid } : undefined)
   const { data: apiBookings } = useApiBookings({ status: 'confirmed' })
   const { data: apiTickets } = useApiTickets()
   const { data: apiFacilities } = useApiFacilities()
@@ -55,7 +53,6 @@ export default function ResidentDashboard() {
   const unit = me?.unit
   const cards = me?.access_cards ?? []
   const invoices = apiInvoices ?? []
-  const tokens = apiTokens ?? []
   const bookings = apiBookings ?? []
   const tickets = apiTickets ?? []
   const facilities = apiFacilities ?? []
@@ -74,7 +71,6 @@ export default function ResidentDashboard() {
       label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }),
       value: parseFloat(r.usage_total),
     }))
-  const latestWater = apiWater && apiWater.length > 0 ? apiWater[0] : null
 
   const unpaid = invoices.filter((i) => i.payment_status === 'unpaid')
   const unpaidTotal = unpaid.reduce((s, i) => s + parseFloat(i.total_amount), 0)
@@ -211,15 +207,6 @@ export default function ResidentDashboard() {
       </div>
 
       <div className="home-aside stack">
-        <div className="grid-2">
-          <Link to="/app/utilitas?tab=water">
-            <StatTile icon="droplet" value={latestWater ? `${parseFloat(latestWater.usage_total)} m³` : '0 m³'} label="Air bulan ini" link />
-          </Link>
-          <Link to="/app/utilitas?tab=electricity">
-            <StatTile icon="bolt" value={`${tokens.length}x`} label="Riwayat token" link />
-          </Link>
-        </div>
-
         <section className="card stack">
           <SectionHead
             title="Tiket maintenance"
