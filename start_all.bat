@@ -1,10 +1,10 @@
 @echo off
-title ApartLife / HunianHub - Local Dev (Go + Vite)
+title ApartLife - Local Dev (Go + Vite)
 setlocal
 
 echo.
 echo =================================================
-echo   HunianHub - Local Backend ^& Frontend (No Docker)
+echo   ApartLife - Local Backend ^& Frontend (No Docker)
 echo =================================================
 echo.
 
@@ -30,7 +30,7 @@ if errorlevel 1 (
 
 echo.
 echo [2/3] Menyalakan backend Go di http://127.0.0.1:8080 ...
-start "HunianHub Backend (Go)" cmd /k "cd /d "%~dp0backend" && go run ./cmd/api"
+start "ApartLife Backend (Go)" cmd /k "cd /d "%~dp0backend" && go run ./cmd/api"
 
 timeout /t 3 /nobreak >nul
 

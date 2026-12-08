@@ -95,7 +95,7 @@ export function AppShell() {
             <Icon name="building" size={20} />
           </span>
           <div>
-            <div className="brand-name">HunianHub</div>
+            <div className="brand-name">ApartLife</div>
             <div className="brand-sub">Property & Resident Portal</div>
           </div>
         </div>
@@ -138,7 +138,7 @@ export function AppShell() {
                 <Icon name="building" size={17} />
               </span>
               <div style={{ minWidth: 0 }}>
-                <div className="m-brand-title">HunianHub</div>
+                <div className="m-brand-title">ApartLife</div>
                 <div className="m-brand-sub">{roleLabel[session.role]}</div>
               </div>
             </div>
@@ -249,7 +249,7 @@ export function AppShell() {
                 <Icon name="smartphone" size={18} />
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>Pasang HunianHub di {pwa.isIos ? 'iPhone' : 'HP'}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>Pasang ApartLife di {pwa.isIos ? 'iPhone' : 'HP'}</div>
                 <div className="text-xs text-muted">
                   {pwa.isIos ? 'Buka langsung dari layar utama seperti aplikasi native.' : 'Akses lebih cepat & mendukung tampilan layar penuh.'}
                 </div>
@@ -274,7 +274,7 @@ export function AppShell() {
             <div className="sheet-handle" />
             <div className="adm-panel-head">
               <div>
-                <div className="h-card">Pasang HunianHub di iOS</div>
+                <div className="h-card">Pasang ApartLife di iOS</div>
                 <div className="text-xs text-muted">Gunakan Safari untuk menambahkan ke Layar Utama</div>
               </div>
               <button type="button" className="icon-btn" aria-label="Tutup panduan" onClick={() => setIosGuide(false)}>

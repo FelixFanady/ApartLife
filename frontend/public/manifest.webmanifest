@@ -1,7 +1,7 @@
 {
   "id": "/app",
-  "name": "HunianHub · Portal Apartemen",
-  "short_name": "HunianHub",
+  "name": "ApartLife · Portal Apartemen",
+  "short_name": "ApartLife",
   "description": "Portal operasional apartemen untuk penghuni, pengelola properti, dan teknisi.",
   "start_url": "/app",
   "scope": "/",

@@ -98,7 +98,7 @@ export default function Login() {
             <Icon name="building" size={18} />
           </span>
           <div>
-            <div style={{ fontWeight: 800, lineHeight: 1.1 }}>HunianHub</div>
+            <div style={{ fontWeight: 800, lineHeight: 1.1 }}>ApartLife</div>
             <div className="text-xs" style={{ opacity: 0.75 }}>
               Property & Resident Portal
             </div>

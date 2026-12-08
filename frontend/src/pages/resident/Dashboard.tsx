@@ -111,7 +111,7 @@ export default function ResidentDashboard() {
               {unit ? `Unit ${unit.unit_number}` : `Halo, ${session?.name ?? 'Penghuni'}`}
             </div>
             <div className="text-sm text-muted">
-              {unit ? `Tower ${unit.tower_block} · Lantai ${unit.floor}` : 'Portal Penghuni HunianHub'}
+              {unit ? `Tower ${unit.tower_block} · Lantai ${unit.floor}` : 'Portal Penghuni ApartLife'}
             </div>
           </div>
           <span className="row-icon" style={{ background: 'rgba(255,255,255,.1)', borderColor: 'rgba(255,255,255,.15)', color: '#fff' }}>

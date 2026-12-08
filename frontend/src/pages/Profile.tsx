@@ -79,7 +79,7 @@ export default function Profile() {
   const installApp = async () => {
     if (pwa.canInstall) {
       const outcome = await triggerInstall()
-      if (outcome === 'accepted') toast('HunianHub terpasang di layar utama.', 'success')
+      if (outcome === 'accepted') toast('ApartLife terpasang di layar utama.', 'success')
       return
     }
     setShowPwaInfo((v) => !v)
@@ -208,7 +208,7 @@ export default function Profile() {
         {showPwaInfo && (
           <section className="card stack">
             <div className="between">
-              <div className="h-card">Pasang HunianHub di HP</div>
+              <div className="h-card">Pasang ApartLife di HP</div>
               <Badge tone={pwa.isStandalone ? 'success' : 'info'}>{pwa.isStandalone ? 'Terpasang' : pwa.isIos ? 'iOS Safari' : 'Android / Web'}</Badge>
             </div>
             {pwa.isStandalone ? (
