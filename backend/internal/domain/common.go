@@ -96,7 +96,7 @@ type PageRequest struct {
 
 const (
 	DefaultPageLimit = 20
-	MaxPageLimit     = 100
+	MaxPageLimit     = 1000
 )
 
 func (p PageRequest) Normalize() PageRequest {

@@ -60,8 +60,10 @@ func (s TicketStatus) Valid() bool {
 type MaintenanceTicket struct {
 	ID                   string         `json:"id"`
 	UnitID               *int           `json:"unit_id"`
+	Location             *string        `json:"location,omitempty"`
 	ReportedBy           string         `json:"reported_by"`
 	AssignedTechnicianID *string        `json:"assigned_technician_id"`
+	TechnicianName       *string        `json:"technician_name,omitempty"`
 	Category             TicketCategory `json:"category"`
 	Title                string         `json:"title"`
 	Description          string         `json:"description"`
@@ -105,6 +107,8 @@ type TicketFilter struct {
 	UnitID               *int
 	ReportedBy           *string
 	AssignedTechnicianID *string
+	ResidentProfileID    *string
+	ResidentUnitID       *int
 }
 
 type TicketRepository interface {
@@ -138,14 +142,15 @@ func (s BookingStatus) Valid() bool {
 }
 
 type FacilityBooking struct {
-	ID          string        `json:"id"`
-	FacilityID  string        `json:"facility_id"`
-	UserID      string        `json:"user_id"`
-	BookingDate Date          `json:"booking_date"`
-	StartTime   TimeOfDay     `json:"start_time"`
-	EndTime     TimeOfDay     `json:"end_time"`
-	Status      BookingStatus `json:"status"`
-	CreatedAt   time.Time     `json:"created_at"`
+	ID           string        `json:"id"`
+	FacilityID   string        `json:"facility_id"`
+	UserID       string        `json:"user_id"`
+	ResidentName *string       `json:"resident_name,omitempty"`
+	BookingDate  Date          `json:"booking_date"`
+	StartTime    TimeOfDay     `json:"start_time"`
+	EndTime      TimeOfDay     `json:"end_time"`
+	Status       BookingStatus `json:"status"`
+	CreatedAt    time.Time     `json:"created_at"`
 }
 
 func (b FacilityBooking) CanCancel() error {

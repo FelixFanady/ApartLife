@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui'
-import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
+import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate, match } from '@/components/AdminKit'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { bookingStatus } from '@/lib/constants'
@@ -19,6 +19,7 @@ export default function AdminFacilities() {
   const facMap = useMemo(() => new Map(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const [tab, setTab] = useState<Tab>('bookings')
+  const [q, setQ] = useState('')
   const [selId, setSelId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
@@ -34,6 +35,14 @@ export default function AdminFacilities() {
   }, [])
 
   const selBooking = bookings.find((b) => b.id === selId) ?? null
+  const bookingRows = useMemo(
+    () =>
+      bookings.filter((b) =>
+        match(q, facMap.get(b.facility_id) ?? b.facility_id, b.resident_name ?? b.resident_id ?? b.user_id ?? '', b.booking_date, b.id),
+      ),
+    [bookings, facMap, q],
+  )
+  const facilityRows = useMemo(() => facilities.filter((f) => match(q, f.name, f.id)), [facilities, q])
 
   if (loadStatus === 'loading' && !apiBookings) return <SkeletonAdminTable cols={5} />
 
@@ -123,21 +132,32 @@ export default function AdminFacilities() {
 
       <AdminLayout panelOpen={!!selBooking || adding}>
         <div className="adm-main">
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: 'bookings', label: 'Daftar Booking', count: bookings.length },
-              { value: 'facilities', label: 'Fasilitas', count: facilities.length },
-            ]}
-          />
+          <div className="between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value: 'bookings', label: 'Daftar Booking', count: bookings.length },
+                { value: 'facilities', label: 'Fasilitas', count: facilities.length },
+              ]}
+            />
+            <SearchBox
+              value={q}
+              onChange={setQ}
+              placeholder={tab === 'bookings' ? 'Cari fasilitas, penghuni, atau tanggal...' : 'Cari nama fasilitas...'}
+            />
+          </div>
 
           {tab === 'bookings' &&
-            (bookings.length === 0 ? (
-              <EmptyState icon="calendar" title="Belum ada booking" text="Booking dari penghuni akan tampil di sini." />
+            (bookingRows.length === 0 ? (
+              <EmptyState
+                icon="calendar"
+                title={q ? 'Booking tidak ditemukan' : 'Belum ada booking'}
+                text={q ? 'Coba ubah kata kunci pencarian.' : 'Booking dari penghuni akan tampil di sini.'}
+              />
             ) : (
               <DataTable
-                rows={bookings}
+                rows={bookingRows}
                 selectedId={selId}
                 onRow={(b) => {
                   setAdding(false)
@@ -145,7 +165,7 @@ export default function AdminFacilities() {
                 }}
                 cols={[
                   { label: 'Fasilitas', render: (b) => <b>{facMap.get(b.facility_id) ?? b.facility_id}</b> },
-                  { label: 'Penghuni', render: (b) => b.resident_id ?? '-' },
+                  { label: 'Penghuni', render: (b) => b.resident_name ?? b.resident_id ?? b.user_id ?? '-' },
                   { label: 'Tanggal', render: (b) => fmtDate(b.booking_date) },
                   { label: 'Jam', render: (b) => `${b.start_time.slice(0, 5)}–${b.end_time.slice(0, 5)}` },
                   {
@@ -168,11 +188,11 @@ export default function AdminFacilities() {
             ))}
 
           {tab === 'facilities' &&
-            (facilities.length === 0 ? (
-              <EmptyState icon="sparkle" title="Belum ada fasilitas" />
+            (facilityRows.length === 0 ? (
+              <EmptyState icon="sparkle" title={q ? 'Fasilitas tidak ditemukan' : 'Belum ada fasilitas'} />
             ) : (
               <DataTable
-                rows={facilities}
+                rows={facilityRows}
                 cols={[
                   { label: 'Nama', render: (f) => <b>{f.name}</b> },
                   { label: 'Kapasitas', render: (f) => `${f.max_capacity} orang` },
@@ -224,7 +244,7 @@ export default function AdminFacilities() {
                   items={[
                     ['ID', selBooking.id],
                     ['Fasilitas', facMap.get(selBooking.facility_id) ?? selBooking.facility_id],
-                    ['Penghuni', selBooking.resident_id ?? '-'],
+                    ['Penghuni', selBooking.resident_name ?? selBooking.resident_id ?? selBooking.user_id ?? '-'],
                     ['Tanggal', fmtDate(selBooking.booking_date)],
                     ['Jam', `${selBooking.start_time.slice(0, 5)}–${selBooking.end_time.slice(0, 5)}`],
                     [

@@ -2,11 +2,13 @@ package usecase
 
 import (
 	"context"
+	"strings"
 
 	"residence-operations/api/internal/domain"
 )
 
 type MaintenanceService struct {
+	tx       domain.Transactor
 	clock    domain.Clock
 	units    domain.UnitRepository
 	profiles domain.ProfileRepository
@@ -14,18 +16,20 @@ type MaintenanceService struct {
 }
 
 func NewMaintenanceService(
+	tx domain.Transactor,
 	clock domain.Clock,
 	units domain.UnitRepository,
 	profiles domain.ProfileRepository,
 	tickets domain.TicketRepository,
 ) *MaintenanceService {
-	return &MaintenanceService{clock: clock, units: units, profiles: profiles, tickets: tickets}
+	return &MaintenanceService{tx: tx, clock: clock, units: units, profiles: profiles, tickets: tickets}
 }
 
 func (s *MaintenanceService) ListTickets(ctx context.Context, p domain.Principal, f domain.TicketFilter, pr domain.PageRequest) (domain.Page[domain.MaintenanceTicket], error) {
 	switch p.Role {
 	case domain.RoleResident:
-		f.ReportedBy = &p.ProfileID
+		f.ResidentProfileID = &p.ProfileID
+		f.ResidentUnitID = p.UnitID
 	case domain.RoleTechnician:
 		f.AssignedTechnicianID = &p.ProfileID
 	}
@@ -52,6 +56,7 @@ func (s *MaintenanceService) GetTicket(ctx context.Context, p domain.Principal, 
 
 type CreateTicketInput struct {
 	UnitID      *int                  `json:"unit_id"`
+	Location    *string               `json:"location"`
 	Category    domain.TicketCategory `json:"category"`
 	Title       string                `json:"title"`
 	Description string                `json:"description"`
@@ -74,13 +79,16 @@ func (s *MaintenanceService) CreateTicket(ctx context.Context, p domain.Principa
 	if err != nil {
 		return domain.MaintenanceTicket{}, err
 	}
-	photo, err := optionalURL("photo_url", in.PhotoURL)
+	photo, err := optionalFileOrURL("photo_url", in.PhotoURL)
 	if err != nil {
 		return domain.MaintenanceTicket{}, err
 	}
 
+	isPublic := in.Location != nil && strings.EqualFold(strings.TrimSpace(*in.Location), "Area publik")
 	unitID := in.UnitID
-	if p.Role == domain.RoleResident && unitID == nil {
+	if isPublic {
+		unitID = nil
+	} else if p.Role == domain.RoleResident && unitID == nil {
 		unitID = p.UnitID
 	}
 	if unitID != nil {
@@ -89,22 +97,31 @@ func (s *MaintenanceService) CreateTicket(ctx context.Context, p domain.Principa
 		}
 	}
 
-	id, err := s.tickets.NextID(ctx)
-	if err != nil {
-		return domain.MaintenanceTicket{}, err
-	}
-	return s.tickets.Create(ctx, domain.MaintenanceTicket{
-		ID:          id,
-		UnitID:      unitID,
-		ReportedBy:  p.ProfileID,
-		Category:    in.Category,
-		Title:       title,
-		Description: desc,
-		PhotoURL:    photo,
-		Priority:    in.Priority,
-		Status:      domain.TicketOpen,
-		CreatedAt:   s.clock.Now(),
+	var out domain.MaintenanceTicket
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.tickets.NextID(ctx)
+		if err != nil {
+			return err
+		}
+		tk, err := s.tickets.Create(ctx, domain.MaintenanceTicket{
+			ID:          id,
+			UnitID:      unitID,
+			ReportedBy:  p.ProfileID,
+			Category:    in.Category,
+			Title:       title,
+			Description: desc,
+			PhotoURL:    photo,
+			Priority:    in.Priority,
+			Status:      domain.TicketOpen,
+			CreatedAt:   s.clock.Now(),
+		})
+		if err != nil {
+			return err
+		}
+		out = tk
+		return nil
 	})
+	return out, err
 }
 
 func (s *MaintenanceService) AssignTicket(ctx context.Context, ticketID, technicianID string) (domain.MaintenanceTicket, error) {

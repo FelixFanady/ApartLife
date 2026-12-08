@@ -22,7 +22,7 @@
   scrollbar-width: none;
   max-width: 100%;
   margin: 0;
-  padding: 2px 0;
+  padding: 4px 2px;
 }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll .chip { flex: none; display: inline-flex; align-items: center; }
@@ -180,7 +180,7 @@
   .bills-hero-stats { grid-template-columns: 1fr; }
   .bills-hero-stats .hero-stat { flex-direction: row; align-items: center; }
 
-  .chips.scroll { margin: 0; padding: 0; flex-wrap: wrap; }
+  .chips.scroll { margin: 0; padding: 4px 2px; flex-wrap: wrap; overflow: visible; }
 
   .bill-panel {
     position: sticky;

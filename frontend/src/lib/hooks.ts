@@ -38,29 +38,54 @@ type Status = 'idle' | 'loading' | 'ok' | 'error'
 
 export type { ApiUnit, ApiProfile, ApiAccessCard, ApiTariff, ApiTicket, ApiBooking, ApiInvoice, ApiTokenPurchase, ApiUtilityRecord }
 
-function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
+/** Nama event global saat API gagal; ditampilkan sebagai banner oleh AppShell. */
+export const API_ERROR_EVENT = 'hunianhub:api-error'
+
+/**
+ * Daftar milik penghuni: jangan memanggil API sebelum unit_id diketahui,
+ * supaya data semua unit tidak sempat ikut tampil.
+ */
+const waitsForUnit = (params?: object) => !!params && 'unit_id' in params && !(params as { unit_id?: number }).unit_id
+
+function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], enabled = true) {
   const [data, setData] = useState<T | null>(null)
-  const [status, setStatus] = useState<Status>('idle')
+  const [status, setStatus] = useState<Status>(enabled ? 'loading' : 'idle')
+  const [error, setError] = useState<string | null>(null)
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
+  const reqId = useRef(0)
 
   const run = useCallback(() => {
+    const id = ++reqId.current
     setStatus('loading')
+    setError(null)
     fetcherRef
       .current()
       .then((d) => {
+        if (id !== reqId.current) return // respons lama: abaikan supaya tidak menimpa data baru
         setData(d)
         setStatus('ok')
       })
-      .catch(() => setStatus('error'))
+      .catch((e: unknown) => {
+        if (id !== reqId.current) return
+        const msg = e instanceof Error ? e.message : 'Gagal memuat data'
+        setError(msg)
+        setStatus('error')
+        window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: msg }))
+      })
   }, [])
 
   useEffect(() => {
+    if (!enabled) {
+      reqId.current++
+      setStatus('loading') // tetap tampil loading sampai unit diketahui
+      return
+    }
     run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [...deps, enabled])
 
-  return { data, status, reload: run }
+  return { data, status, error, reload: run }
 }
 
 export function useApiMe() {
@@ -74,6 +99,7 @@ export function useApiInvoices(params?: { unit_id?: number; payment_status?: str
       return page.items
     },
     [params?.unit_id, params?.payment_status],
+    !waitsForUnit(params),
   )
 }
 
@@ -88,6 +114,7 @@ export function useApiTokenPurchases(params?: { unit_id?: number }) {
       return page.items
     },
     [params?.unit_id],
+    !waitsForUnit(params),
   )
 }
 
@@ -102,6 +129,7 @@ export function useApiUtilityRecords(params?: { unit_id?: number; utility_type?:
       return page.items
     },
     [params?.unit_id, params?.utility_type],
+    !waitsForUnit(params),
   )
 }
 
@@ -112,6 +140,7 @@ export function useApiTickets(params?: { unit_id?: number; status?: string }) {
       return page.items
     },
     [params?.unit_id, params?.status],
+    !waitsForUnit(params),
   )
 }
 
@@ -127,7 +156,10 @@ export function useApiFacilities() {
 }
 
 export function useApiFacilityAvailability(facilityId: string, date: string) {
-  return useFetch<ApiSlot[]>(() => getFacilityAvailability(facilityId, date), [facilityId, date])
+  return useFetch<ApiSlot[]>(
+    () => (facilityId ? getFacilityAvailability(facilityId, date) : Promise.resolve([])),
+    [facilityId, date],
+  )
 }
 
 export function useApiBookings(params?: { facility_id?: string; status?: string }) {
@@ -176,6 +208,7 @@ export function useApiAccessCards(params?: { unit_id?: number }) {
       return page.items
     },
     [params?.unit_id],
+    !waitsForUnit(params),
   )
 }
 

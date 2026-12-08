@@ -44,10 +44,14 @@ export function AppShell() {
   const { session, logout } = useAuth()
   const [drawer, setDrawer] = useState(false)
   const [iosGuide, setIosGuide] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
   const { pathname } = useLocation()
   const pwa = usePwa()
 
-  useEffect(() => setDrawer(false), [pathname])
+  useEffect(() => {
+    setDrawer(false)
+    setNotifOpen(false)
+  }, [pathname])
 
   useEffect(() => {
     if (!iosGuide) return
@@ -139,7 +143,7 @@ export function AppShell() {
               </div>
             </div>
           </div>
-          <div className="topbar-actions">
+          <div className="topbar-actions" style={{ position: 'relative' }}>
             {!pwa.isOnline && (
               <span className="offline-pill" role="status">
                 Offline
@@ -151,10 +155,72 @@ export function AppShell() {
                 Pasang
               </button>
             )}
-            <button className="icon-btn" aria-label="Notifikasi">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Notifikasi"
+              aria-expanded={notifOpen}
+              onClick={() => setNotifOpen((v) => !v)}
+            >
               <Icon name="bell" />
-              <span className="dot" />
             </button>
+            {notifOpen && (
+              <div
+                role="dialog"
+                aria-label="Pusat informasi"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 10px)',
+                  right: 0,
+                  width: 280,
+                  padding: 14,
+                  borderRadius: 'var(--r-md)',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--line)',
+                  boxShadow: 'var(--shadow-lg)',
+                  zIndex: 40,
+                  display: 'grid',
+                  gap: 10,
+                }}
+              >
+                <div className="between">
+                  <b style={{ fontSize: 14 }}>Pintasan & Info</b>
+                  <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Tutup" onClick={() => setNotifOpen(false)}>
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+                <div className="text-xs text-muted">
+                  Status koneksi: <b>{pwa.isOnline ? 'Online' : 'Offline'}</b>
+                </div>
+                <div className="stack" style={{ gap: 6 }}>
+                  {session.role === 'resident' && (
+                    <>
+                      <Link to="/app/tagihan" className="btn btn-soft btn-sm" onClick={() => setNotifOpen(false)}>
+                        Cek tagihan & pembayaran
+                      </Link>
+                      <Link to="/app/maintenance" className="btn btn-ghost btn-sm" onClick={() => setNotifOpen(false)}>
+                        Status tiket maintenance
+                      </Link>
+                    </>
+                  )}
+                  {session.role === 'admin' && (
+                    <>
+                      <Link to="/app/tagihan" className="btn btn-soft btn-sm" onClick={() => setNotifOpen(false)}>
+                        Verifikasi bukti pembayaran
+                      </Link>
+                      <Link to="/app/maintenance" className="btn btn-ghost btn-sm" onClick={() => setNotifOpen(false)}>
+                        Tugaskan tiket maintenance
+                      </Link>
+                    </>
+                  )}
+                  {session.role === 'technician' && (
+                    <Link to="/app/tiket" className="btn btn-soft btn-sm" onClick={() => setNotifOpen(false)}>
+                      Buka daftar tiket saya
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
             <Link to="/app/profil" className="avatar avatar-link desktop-only" aria-label="Buka profil" title="Profil">
               {initials}
             </Link>

@@ -104,9 +104,18 @@ type where struct {
 	args  []any
 }
 
-func (w *where) add(cond string, v any) {
-	w.args = append(w.args, v)
-	w.conds = append(w.conds, strings.ReplaceAll(cond, "?", "$"+strconv.Itoa(len(w.args))))
+func (w *where) add(cond string, args ...any) {
+	for _, v := range args {
+		w.args = append(w.args, v)
+		cond = strings.Replace(cond, "?", "$"+strconv.Itoa(len(w.args)), 1)
+	}
+	w.conds = append(w.conds, cond)
+}
+
+func (d *DB) lockIDGen(ctx context.Context, key string) {
+	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		_, _ = d.q(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key)
+	}
 }
 
 func (w *where) addRaw(cond string) { w.conds = append(w.conds, cond) }

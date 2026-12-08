@@ -16,7 +16,7 @@
 
 /* Toolbar */
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-.toolbar .chips.scroll { margin: 0; padding: 0; }
+.toolbar .chips.scroll { margin: 0; padding: 4px 2px; }
 .adm-search { flex: 1 1 240px; max-width: 360px; height: 42px; }
 .input select { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--ink); font-size: 14px; appearance: none; cursor: pointer; }
 
@@ -135,6 +135,7 @@
 
 @media (min-width: 1024px) {
   .adm, .adm-layout { gap: 20px; }
+  .toolbar .chips.scroll { flex-wrap: wrap; overflow: visible; }
   .adm-layout.has-panel { grid-template-columns: minmax(0, 1fr) 380px; }
   .adm-panel {
     position: sticky;

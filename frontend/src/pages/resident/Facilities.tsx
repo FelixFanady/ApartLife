@@ -8,10 +8,6 @@ import { TODAY } from '@/lib/constants'
 import { apiCancelBooking, apiCreateBooking, useApiBookings, useApiFacilities, useApiFacilityAvailability } from '@/lib/hooks'
 import '@/styles/services.css'
 
-const toMin = (t: string) => {
-  const [h, m] = t.split(':').map(Number)
-  return h * 60 + m
-}
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const dateOf = (iso: string) => new Date(`${iso}T00:00`)
 const fmtLong = (iso: string) => dateOf(iso).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -21,15 +17,8 @@ const relDay = (iso: string) => {
   return d === 0 ? 'Hari ini' : d === 1 ? 'Besok' : d < 0 ? `${-d} hari lalu` : `${d} hari lagi`
 }
 
-const [ty, tm, td] = TODAY.split('-').map(Number)
-const days = Array.from({ length: 7 }, (_, i) => new Date(ty, tm - 1, td + i))
-
-const periods = [
-  { label: 'Pagi', from: 0, to: 11 * 60 },
-  { label: 'Siang', from: 11 * 60, to: 15 * 60 },
-  { label: 'Sore', from: 15 * 60, to: 18 * 60 },
-  { label: 'Malam', from: 18 * 60, to: 24 * 60 },
-]
+const [ty, tm] = TODAY.split('-').map(Number)
+const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
 export default function ResidentFacilities() {
   const { busy, toast, runWithLock } = useFeedback()
@@ -40,7 +29,10 @@ export default function ResidentFacilities() {
   const bookings = apiBookings ?? []
 
   const [fid, setFid] = useState<string>('')
-  const [date, setDate] = useState(isoOf(days[0]))
+  const [q, setQ] = useState('')
+  const [page, setPage] = useState(1)
+  const [date, setDate] = useState(TODAY)
+  const [calMonth, setCalMonth] = useState({ year: ty, month: tm - 1 })
   const [slot, setSlot] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -49,18 +41,42 @@ export default function ResidentFacilities() {
     if (!fid && facilities.length > 0) setFid(facilities[0].id)
   }, [fid, facilities])
 
+  const PAGE_SIZE = 6
   const f = facilities.find((x) => x.id === fid) ?? facilities[0]
+  const filteredFacilities = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return s ? facilities.filter((x) => x.name.toLowerCase().includes(s)) : facilities
+  }, [facilities, q])
+  const totalPages = Math.max(1, Math.ceil(filteredFacilities.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const startIdx = (safePage - 1) * PAGE_SIZE
+  const pagedFacilities = filteredFacilities.slice(startIdx, startIdx + PAGE_SIZE)
   const { data: apiSlots, reload: reloadSlots } = useApiFacilityAvailability(f?.id ?? '', date)
 
   const slots = useMemo(
     () =>
-      (apiSlots ?? []).map((s) => ({
-        start: s.start_time.slice(0, 5),
-        end: s.end_time.slice(0, 5),
-        off: !s.is_available,
-      })),
+      (apiSlots ?? []).map((s) => {
+        const available = s.is_available !== undefined ? s.is_available : (s.remaining ?? 0) > 0
+        return {
+          start: s.start_time.slice(0, 5),
+          end: s.end_time.slice(0, 5),
+          off: !available,
+        }
+      }),
     [apiSlots],
   )
+
+  const calTitle = new Date(calMonth.year, calMonth.month, 1).toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  })
+  const calOffset = (new Date(calMonth.year, calMonth.month, 1).getDay() + 6) % 7
+  const calDaysCount = new Date(calMonth.year, calMonth.month + 1, 0).getDate()
+  const isFirstCalMonth = calMonth.year === ty && calMonth.month === tm - 1
+  const shiftMonth = (delta: number) => {
+    const next = new Date(calMonth.year, calMonth.month + delta, 1)
+    setCalMonth({ year: next.getFullYear(), month: next.getMonth() })
+  }
 
   const chosen = slots.find((s) => s.start === slot)
   const freeCount = slots.filter((s) => !s.off).length
@@ -136,11 +152,41 @@ export default function ResidentFacilities() {
               title="Pilih fasilitas"
               action={<span className="text-sm text-muted">{facilities.filter((x) => x.is_active).length} dari {facilities.length} buka</span>}
             />
+            {facilities.length > 0 && (
+              <label className="input">
+                <Icon name="search" size={18} />
+                <input
+                  value={q}
+                  placeholder="Cari nama fasilitas..."
+                  aria-label="Cari nama fasilitas"
+                  onChange={(e) => {
+                    setQ(e.target.value)
+                    setPage(1)
+                  }}
+                />
+                {q && (
+                  <button
+                    type="button"
+                    aria-label="Hapus pencarian"
+                    onClick={() => {
+                      setQ('')
+                      setPage(1)
+                    }}
+                    style={{ display: 'inline-flex', color: 'var(--muted)' }}
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                )}
+              </label>
+            )}
             {facilities.length === 0 ? (
               <EmptyState icon="calendar" title="Belum ada fasilitas tersedia" />
+            ) : filteredFacilities.length === 0 ? (
+              <EmptyState icon="search" title="Fasilitas tidak ditemukan" text="Coba ubah kata kunci pencarian Anda." />
             ) : (
-              <div className="fac-grid">
-                {facilities.map((x) => {
+              <>
+                <div className="fac-grid">
+                  {pagedFacilities.map((x) => {
                   const selected = f?.id === x.id
                   return (
                     <button
@@ -151,12 +197,17 @@ export default function ResidentFacilities() {
                       onClick={() => pickFacility(x.id)}
                     >
                       <div className="fac-cover tone-green">
+                        <span className={`fac-status ${x.is_active ? 'open' : 'closed'}`}>
+                          {x.is_active ? 'Tersedia' : 'Tutup'}
+                        </span>
+                        {selected && (
+                          <span className="fac-check" aria-hidden="true">
+                            <Icon name="check" size={14} strokeWidth={2.5} />
+                          </span>
+                        )}
                         <span className="fac-cover-icon">
                           <Icon name="sparkle" size={20} />
                         </span>
-                        <Badge tone={x.is_active ? 'success' : 'neutral'} pill>
-                          {x.is_active ? 'Tersedia' : 'Tutup'}
-                        </Badge>
                       </div>
                       <div className="fac-body">
                         <div className="row-title">{x.name}</div>
@@ -165,13 +216,43 @@ export default function ResidentFacilities() {
                         </div>
                         <div className="fac-foot">
                           <span>Slot {x.slot_duration_minutes} menit</span>
-                          <span className="fac-cta">{selected ? 'Dipilih' : 'Pilih'}</span>
                         </div>
                       </div>
                     </button>
                   )
                 })}
-              </div>
+                </div>
+                {totalPages > 1 && (
+                  <div className="between" style={{ flexWrap: 'wrap', gap: 10, paddingTop: 4 }}>
+                    <span className="text-xs text-muted">
+                      Menampilkan {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, filteredFacilities.length)} dari {filteredFacilities.length} fasilitas
+                    </span>
+                    <div className="row-flex" style={{ gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={safePage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      >
+                        <Icon name="chevronRight" size={15} style={{ transform: 'rotate(180deg)' }} />
+                        Sebelumnya
+                      </button>
+                      <span className="text-xs text-muted" style={{ fontWeight: 700, padding: '0 4px' }}>
+                        {safePage} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Berikutnya
+                        <Icon name="chevronRight" size={15} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
 
@@ -244,11 +325,11 @@ export default function ResidentFacilities() {
             >
               <div className="sheet-grip m-only" />
               <div className="bp-head tone-green">
-                <span className="fac-cover-icon" style={{ width: 44, height: 44 }}>
-                  <Icon name="sparkle" size={20} />
+                <span className="fac-cover-icon" style={{ width: 38, height: 38 }}>
+                  <Icon name="sparkle" size={18} />
                 </span>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="bp-title">Booking {f.name}</div>
+                  <div className="bp-title" style={{ fontSize: 15 }}>Booking {f.name}</div>
                   <div className="bp-sub">
                     Slot {f.slot_duration_minutes} menit · maks {f.max_capacity} orang · gratis
                   </div>
@@ -260,16 +341,54 @@ export default function ResidentFacilities() {
 
               <div className="field">
                 <span className="field-label">1. Pilih tanggal</span>
-                <div className="date-row" role="group" aria-label="Pilih tanggal">
-                  {days.map((d) => {
-                    const iso = isoOf(d)
-                    return (
-                      <button key={iso} className="date-chip" aria-pressed={iso === date} onClick={() => pickDate(iso)}>
-                        <span>{iso === TODAY ? 'Hari ini' : d.toLocaleDateString('id-ID', { weekday: 'short' })}</span>
-                        <b>{d.getDate()}</b>
-                      </button>
-                    )
-                  })}
+                <div className="cal" role="group" aria-label="Kalender tanggal booking">
+                  <div className="cal-head">
+                    <button
+                      type="button"
+                      className="cal-nav"
+                      disabled={isFirstCalMonth}
+                      aria-label="Bulan sebelumnya"
+                      onClick={() => shiftMonth(-1)}
+                    >
+                      <Icon name="chevronRight" size={16} style={{ transform: 'rotate(180deg)' }} />
+                    </button>
+                    <span className="cal-title">{calTitle}</span>
+                    <button
+                      type="button"
+                      className="cal-nav"
+                      aria-label="Bulan berikutnya"
+                      onClick={() => shiftMonth(1)}
+                    >
+                      <Icon name="chevronRight" size={16} />
+                    </button>
+                  </div>
+                  <div className="cal-week" aria-hidden="true">
+                    {WEEKDAYS.map((w) => (
+                      <span key={w}>{w}</span>
+                    ))}
+                  </div>
+                  <div className="cal-grid">
+                    {Array.from({ length: calOffset }, (_, i) => (
+                      <span key={`empty-${i}`} />
+                    ))}
+                    {Array.from({ length: calDaysCount }, (_, i) => {
+                      const day = i + 1
+                      const iso = isoOf(new Date(calMonth.year, calMonth.month, day))
+                      const past = iso < TODAY
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          disabled={past}
+                          aria-pressed={iso === date}
+                          className={`cal-day ${iso === TODAY ? 'today' : ''}`}
+                          onClick={() => pickDate(iso)}
+                        >
+                          {day}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -277,7 +396,7 @@ export default function ResidentFacilities() {
                 <span className="field-label">
                   2. Pilih jam
                   <span className="text-xs text-muted" style={{ fontWeight: 600 }}>
-                    {freeCount} tersedia
+                    Scroll · {freeCount} tersedia
                   </span>
                 </span>
                 {freeCount === 0 ? (
@@ -286,38 +405,45 @@ export default function ResidentFacilities() {
                     Semua slot di tanggal ini sudah penuh atau belum tersedia. Coba tanggal lain.
                   </div>
                 ) : (
-                  periods.map((p) => {
-                    const list = slots.filter((s) => toMin(s.start) >= p.from && toMin(s.start) < p.to)
-                    if (!list.length) return null
-                    if (list.every((s) => s.off)) return null
-                    return (
-                      <div key={p.label} className="slot-group">
-                        <div className="slot-group-label">
-                          {p.label}
-                          <span>{list.filter((s) => !s.off).length} tersedia</span>
-                        </div>
-                        <div className="slot-grid">
-                          {list.map((s) => (
-                            <button key={s.start} className="slot" disabled={s.off} aria-pressed={slot === s.start} onClick={() => setSlot(s.start)}>
-                              <b>{s.start}</b>
-                              <span>s/d {s.end}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  })
+                  <div className="time-scroll" role="listbox" aria-label="Pilih jam booking">
+                    {slots.map((s) => {
+                      const active = slot === s.start
+                      return (
+                        <button
+                          key={s.start}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          aria-pressed={active}
+                          disabled={s.off}
+                          className="time-opt"
+                          onClick={() => setSlot(s.start)}
+                        >
+                          <span className="row-flex" style={{ gap: 8 }}>
+                            <Icon name="clock" size={15} />
+                            <b>
+                              {s.start} – {s.end}
+                            </b>
+                          </span>
+                          {(s.off || active) && (
+                            <span className="time-opt-meta">
+                              {s.off ? 'Penuh' : null}
+                              {active && <Icon name="check" size={15} />}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
 
-              <div className="sum">
+              <div className="sum" style={{ padding: '10px 12px', gap: 4, fontSize: 13 }}>
                 <div className="between">
-                  <span className="text-muted">Tanggal</span>
-                  <span>{fmtLong(date)}</span>
-                </div>
-                <div className="between">
-                  <span className="text-muted">Jam</span>
-                  <span>{chosen ? `${chosen.start}–${chosen.end}` : 'Belum dipilih'}</span>
+                  <span className="text-muted">Jadwal</span>
+                  <b>
+                    {fmtLong(date)} · {chosen ? `${chosen.start}–${chosen.end}` : 'Pilih jam'}
+                  </b>
                 </div>
                 <div className="between">
                   <span className="text-muted">Biaya</span>
@@ -325,7 +451,7 @@ export default function ResidentFacilities() {
                 </div>
               </div>
 
-              <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy || !chosen} onClick={() => void confirm()}>
+              <button className="btn btn-primary btn-block" style={{ height: 42 }} disabled={busy || !chosen} onClick={() => void confirm()}>
                 {busy ? 'Memproses...' : chosen ? `Booking ${chosen.start}–${chosen.end}` : 'Pilih jam dulu'}
               </button>
               {notice && (

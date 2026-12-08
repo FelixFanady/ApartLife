@@ -109,17 +109,17 @@
 .stat-icon.util-bolt,
 .row-icon.util-bolt { background: var(--warning-bg); color: var(--warning); border-color: #f5e0c2; }
 .stat-icon.util-drop { background: var(--info-bg); color: var(--info); }
-.nominal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nominal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .nominal {
-  padding: 10px 4px;
+  padding: 14px 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   display: grid;
-  gap: 2px;
+  gap: 3px;
   justify-items: center;
   font-weight: 800;
-  font-size: 14px;
+  font-size: 15px;
   transition: background 0.15s, border-color 0.15s;
 }
 .nominal:hover { border-color: var(--green-400); }
@@ -169,8 +169,10 @@
   .util-hero-stats .hero-stat-val { font-size: 15px; }
 
   .util-meter { grid-column: span 5; align-self: stretch; }
-  .util-main { grid-column: span 8; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-  .util-aside { grid-column: span 4; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  .util-main { grid-column: span 8; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-self: stretch; }
+  .util-aside { grid-column: span 4; display: flex; flex-direction: column; gap: 20px; align-self: stretch; }
+  .util-aside .util-side { flex: 1; justify-content: space-between; }
+  .util-history { grid-column: 1 / -1; }
 }
 
 /* Mobile: kedua kolom "dilebur" ke grid utama, lalu riwayat diletakkan paling bawah */

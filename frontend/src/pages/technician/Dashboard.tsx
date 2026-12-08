@@ -23,7 +23,7 @@ export default function TechDashboard() {
   const tiles = [
     { icon: 'bell' as const, value: tickets.filter((t) => t.status === 'assigned').length, label: 'Tugas baru', to: 'assigned' },
     { icon: 'wrench' as const, value: tickets.filter((t) => t.status === 'in_progress').length, label: 'Dikerjakan', to: 'in_progress' },
-    { icon: 'alert' as const, value: active.filter((t) => t.priority === 'urgent').length, label: 'Urgent', to: 'active', danger: true },
+    { icon: 'alert' as const, value: active.filter((t) => t.priority === 'urgent').length, label: 'Urgent', to: 'urgent', danger: true },
     { icon: 'check' as const, value: done.length, label: 'Selesai', to: 'done' },
   ]
 

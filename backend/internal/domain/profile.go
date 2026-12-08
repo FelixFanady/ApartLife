@@ -52,6 +52,7 @@ type Profile struct {
 	ID           string        `json:"id"`
 	UnitID       *int          `json:"unit_id"`
 	FullName     string        `json:"full_name"`
+	Email        *string       `json:"email,omitempty"`
 	PhoneNumber  string        `json:"phone_number"`
 	Role         Role          `json:"role"`
 	ResidentType *ResidentType `json:"resident_type"`

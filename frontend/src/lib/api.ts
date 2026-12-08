@@ -28,7 +28,28 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Batas aman jumlah baris per daftar (tabel seed berisi 500 baris). */
+const MAX_LIST_ITEMS = 5000
+const PAGE_LIMIT = 500 // backend MaxPageLimit = 1000
+
+type ListJson = { data?: unknown; meta?: { total?: number; limit?: number; offset?: number } }
+
+function withPage(path: string, offset: number) {
+  const u = new URL(path, window.location.origin)
+  u.searchParams.set('limit', String(PAGE_LIMIT))
+  u.searchParams.set('offset', String(offset))
+  return u.pathname + u.search
+}
+
+/** Token kedaluwarsa atau tidak sah: bersihkan sesi lalu kembali ke halaman login. */
+function handleUnauthorized(path: string) {
+  if (path.includes('/auth/')) return // salah password saat login tidak perlu redirect
+  clearToken()
+  localStorage.removeItem('hunianhub.session')
+  if (!window.location.pathname.startsWith('/login')) window.location.replace('/login?expired=1')
+}
+
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const res = await fetch(path, {
     method,
     headers: {
@@ -37,6 +58,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (res.status === 401) handleUnauthorized(path)
+  return res
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // GET daftar: ambil semua halaman, bukan hanya 20 baris pertama
+  const res = await send(method, method === 'GET' ? withPage(path, 0) : path, body)
 
   if (!res.ok) {
     let code = 'UNKNOWN'
@@ -56,13 +84,24 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 
   if (res.status === 204) return undefined as T
-  const json = (await res.json()) as { data?: unknown; meta?: { total?: number; limit?: number; offset?: number } }
+  const json = (await res.json()) as ListJson
   if (json && typeof json === 'object' && 'meta' in json && json.meta) {
+    const items: unknown[] = Array.isArray(json.data) ? [...json.data] : []
+    const total = json.meta.total ?? items.length
+    // Ambil halaman berikutnya sampai semua baris terkumpul
+    while (method === 'GET' && items.length < total && items.length < MAX_LIST_ITEMS) {
+      const next = await send('GET', withPage(path, items.length))
+      if (!next.ok) break
+      const page = (await next.json()) as ListJson
+      const more = Array.isArray(page.data) ? page.data : []
+      if (more.length === 0) break
+      items.push(...more)
+    }
     return {
-      items: Array.isArray(json.data) ? json.data : [],
-      total: json.meta.total ?? 0,
+      items,
+      total,
       page: 1,
-      page_size: json.meta.limit ?? 20,
+      page_size: items.length,
     } as T
   }
   if (json && typeof json === 'object' && 'data' in json) {
@@ -172,8 +211,8 @@ export function cancelInvoiceApi(id: string) {
 export function createInvoiceApi(body: {
   unit_id: number
   invoice_type: string
+  total_amount: number
   due_date: string
-  items: { label: string; amount: number }[]
 }) {
   return api.post<ApiInvoice>('/api/v1/invoices', body)
 }
@@ -217,6 +256,7 @@ export function createUtilityRecordApi(body: {
   initial_meter: number
   final_meter: number
   reading_date: string
+  generate_invoice?: boolean
 }) {
   return api.post<ApiUtilityRecord>('/api/v1/utility-records', body)
 }
@@ -251,6 +291,7 @@ export type ApiTicket = {
   location?: string | null
   photo_url?: string | null
   unit_id?: number | null
+  reported_by?: string | null
   reporter_id?: string | null
   assigned_technician_id?: string | null
   technician_name?: string | null
@@ -273,6 +314,7 @@ export function getTicket(id: string) {
 }
 
 export function createTicketApi(body: {
+  unit_id?: number | null
   title: string
   description: string
   category: string
@@ -304,7 +346,9 @@ export type ApiFacility = {
 export type ApiSlot = {
   start_time: string
   end_time: string
-  is_available: boolean
+  booked?: number
+  remaining?: number
+  is_available?: boolean
 }
 
 export function listFacilities(params?: { is_active?: boolean }) {
@@ -328,6 +372,8 @@ export function updateFacilityApi(id: string, body: Partial<Omit<ApiFacility, 'i
 export type ApiBooking = {
   id: string
   facility_id: string
+  user_id?: string | null
+  resident_name?: string | null
   unit_id?: number | null
   resident_id?: string | null
   booking_date: string
@@ -384,12 +430,12 @@ export function updateUnitApi(id: number, body: Partial<Omit<ApiUnit, 'id'>>) {
 export type ApiProfile = {
   id: string
   full_name: string
-  email: string
+  email?: string | null
   role: string
   unit_id?: number | null
   phone_number?: string | null
   resident_type?: string | null
-  is_active: boolean
+  is_active?: boolean
 }
 
 export function listProfiles(params?: { role?: string; unit_id?: number }) {
@@ -401,11 +447,12 @@ export function listProfiles(params?: { role?: string; unit_id?: number }) {
 
 export function createProfileApi(body: {
   full_name: string
-  email: string
-  password: string
+  email?: string
+  password?: string
   role: string
   unit_id?: number | null
-  phone_number?: string | null
+  resident_type?: string | null
+  phone_number: string
 }) {
   return api.post<ApiProfile>('/api/v1/profiles', body)
 }

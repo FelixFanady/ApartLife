@@ -37,7 +37,7 @@ type FacilityInput struct {
 	OpenTime            domain.TimeOfDay `json:"open_time"`
 	CloseTime           domain.TimeOfDay `json:"close_time"`
 	SlotDurationMinutes int              `json:"slot_duration_minutes"`
-	IsActive            bool             `json:"is_active"`
+	IsActive            *bool            `json:"is_active"`
 }
 
 func (s *FacilityService) CreateFacility(ctx context.Context, in FacilityInput) (domain.Facility, error) {
@@ -54,19 +54,32 @@ func (s *FacilityService) CreateFacility(ctx context.Context, in FacilityInput) 
 	if in.CloseTime.Minutes() <= in.OpenTime.Minutes() {
 		return domain.Facility{}, domain.Invalid("close_time must be after open_time")
 	}
-	id, err := s.facilities.NextID(ctx)
-	if err != nil {
-		return domain.Facility{}, err
+	isActive := true
+	if in.IsActive != nil {
+		isActive = *in.IsActive
 	}
-	return s.facilities.Create(ctx, domain.Facility{
-		ID:                  id,
-		Name:                name,
-		MaxCapacity:         in.MaxCapacity,
-		OpenTime:            in.OpenTime,
-		CloseTime:           in.CloseTime,
-		SlotDurationMinutes: in.SlotDurationMinutes,
-		IsActive:            in.IsActive,
+	var out domain.Facility
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.facilities.NextID(ctx)
+		if err != nil {
+			return err
+		}
+		fac, err := s.facilities.Create(ctx, domain.Facility{
+			ID:                  id,
+			Name:                name,
+			MaxCapacity:         in.MaxCapacity,
+			OpenTime:            in.OpenTime,
+			CloseTime:           in.CloseTime,
+			SlotDurationMinutes: in.SlotDurationMinutes,
+			IsActive:            isActive,
+		})
+		if err != nil {
+			return err
+		}
+		out = fac
+		return nil
 	})
+	return out, err
 }
 
 func (s *FacilityService) UpdateFacility(ctx context.Context, id string, in FacilityInput) (domain.Facility, error) {
@@ -93,7 +106,9 @@ func (s *FacilityService) UpdateFacility(ctx context.Context, id string, in Faci
 	if in.SlotDurationMinutes > 0 {
 		fac.SlotDurationMinutes = in.SlotDurationMinutes
 	}
-	fac.IsActive = in.IsActive
+	if in.IsActive != nil {
+		fac.IsActive = *in.IsActive
+	}
 	if fac.CloseTime.Minutes() <= fac.OpenTime.Minutes() {
 		return domain.Facility{}, domain.Invalid("close_time must be after open_time")
 	}

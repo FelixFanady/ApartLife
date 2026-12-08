@@ -69,7 +69,7 @@ func NewProfileRepo(db *DB) *ProfileRepo { return &ProfileRepo{db: db} }
 func scanProfile(r pgx.Row) (domain.Profile, error) {
 	var pr domain.Profile
 	var rt *string
-	err := r.Scan(&pr.ID, &pr.UnitID, &pr.FullName, &pr.PhoneNumber, &pr.Role, &rt)
+	err := r.Scan(&pr.ID, &pr.UnitID, &pr.FullName, &pr.Email, &pr.PhoneNumber, &pr.Role, &rt)
 	if rt != nil {
 		v := domain.ResidentType(*rt)
 		pr.ResidentType = &v
@@ -80,20 +80,25 @@ func scanProfile(r pgx.Row) (domain.Profile, error) {
 func (r *ProfileRepo) List(ctx context.Context, f domain.ProfileFilter, p domain.PageRequest) (domain.Page[domain.Profile], error) {
 	w := &where{}
 	if f.Role != nil {
-		w.add("role = ?", string(*f.Role))
+		w.add("p.role = ?", string(*f.Role))
 	}
 	if f.UnitID != nil {
-		w.add("unit_id = ?", *f.UnitID)
+		w.add("p.unit_id = ?", *f.UnitID)
 	}
 	return listPage(ctx, r.db,
-		`SELECT COUNT(*) FROM profiles`,
-		`SELECT id, unit_id, full_name, phone_number, role, resident_type FROM profiles`,
-		`id ASC`, w, p, func(rows pgx.Rows) (domain.Profile, error) { return scanProfile(rows) })
+		`SELECT COUNT(*) FROM profiles p`,
+		`SELECT p.id, p.unit_id, p.full_name, a.identifier, p.phone_number, p.role, p.resident_type
+		 FROM profiles p
+		 LEFT JOIN auth_credentials a ON a.profile_id = p.id`,
+		`p.id ASC`, w, p, func(rows pgx.Rows) (domain.Profile, error) { return scanProfile(rows) })
 }
 
 func (r *ProfileRepo) GetByID(ctx context.Context, id string) (domain.Profile, error) {
 	pr, err := scanProfile(r.db.q(ctx).QueryRow(ctx,
-		`SELECT id, unit_id, full_name, phone_number, role, resident_type FROM profiles WHERE id = $1`, id))
+		`SELECT p.id, p.unit_id, p.full_name, a.identifier, p.phone_number, p.role, p.resident_type
+		 FROM profiles p
+		 LEFT JOIN auth_credentials a ON a.profile_id = p.id
+		 WHERE p.id = $1`, id))
 	return pr, mapErr(err, "profile")
 }
 
@@ -106,7 +111,7 @@ func (r *ProfileRepo) Create(ctx context.Context, pr domain.Profile) (domain.Pro
 	out, err := scanProfile(r.db.q(ctx).QueryRow(ctx,
 		`INSERT INTO profiles (id, unit_id, full_name, phone_number, role, resident_type)
 		 VALUES ($1, $2, $3, $4, $5, $6)
-		 RETURNING id, unit_id, full_name, phone_number, role, resident_type`,
+		 RETURNING id, unit_id, full_name, NULL::text, phone_number, role, resident_type`,
 		pr.ID, pr.UnitID, pr.FullName, pr.PhoneNumber, string(pr.Role), rt))
 	return out, mapErr(err, "profile")
 }
@@ -118,14 +123,20 @@ func (r *ProfileRepo) Update(ctx context.Context, pr domain.Profile) (domain.Pro
 		rt = &v
 	}
 	out, err := scanProfile(r.db.q(ctx).QueryRow(ctx,
-		`UPDATE profiles SET unit_id = $2, full_name = $3, phone_number = $4, role = $5, resident_type = $6
-		 WHERE id = $1
-		 RETURNING id, unit_id, full_name, phone_number, role, resident_type`,
+		`WITH updated AS (
+		   UPDATE profiles SET unit_id = $2, full_name = $3, phone_number = $4, role = $5, resident_type = $6
+		   WHERE id = $1
+		   RETURNING id, unit_id, full_name, phone_number, role, resident_type
+		 )
+		 SELECT u.id, u.unit_id, u.full_name, a.identifier, u.phone_number, u.role, u.resident_type
+		 FROM updated u
+		 LEFT JOIN auth_credentials a ON a.profile_id = u.id`,
 		pr.ID, pr.UnitID, pr.FullName, pr.PhoneNumber, string(pr.Role), rt))
 	return out, mapErr(err, "profile")
 }
 
 func (r *ProfileRepo) NextID(ctx context.Context, prefix string) (string, error) {
+	r.db.lockIDGen(ctx, "profiles:"+prefix)
 	var n int
 	err := r.db.q(ctx).QueryRow(ctx,
 		`SELECT COALESCE(MAX(NULLIF(regexp_replace(id, '[^0-9]', '', 'g'), '')::int), 0) + 1
@@ -152,6 +163,7 @@ func (r *AuthRepo) GetByIdentifier(ctx context.Context, identifier string) (doma
 		 WHERE LOWER(a.identifier) = LOWER($1)`, identifier).
 		Scan(&c.ProfileID, &c.Identifier, &c.PasswordHash, &c.UpdatedAt,
 			&pr.ID, &pr.UnitID, &pr.FullName, &pr.PhoneNumber, &pr.Role, &rt)
+	pr.Email = &c.Identifier
 	if rt != nil {
 		v := domain.ResidentType(*rt)
 		pr.ResidentType = &v
@@ -263,6 +275,7 @@ func (r *AccessCardRepo) Delete(ctx context.Context, id string) error {
 }
 
 func (r *AccessCardRepo) NextID(ctx context.Context) (string, error) {
+	r.db.lockIDGen(ctx, "access_cards")
 	var n int
 	err := r.db.q(ctx).QueryRow(ctx,
 		`SELECT COALESCE(MAX(NULLIF(regexp_replace(id, '[^0-9]', '', 'g'), '')::int), 0) + 1 FROM access_cards`).Scan(&n)

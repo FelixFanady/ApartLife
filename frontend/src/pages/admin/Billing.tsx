@@ -1,11 +1,13 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Badge, rupiah } from '@/components/ui'
+import { Icon } from '@/components/Icon'
 import { Actions, AdminLayout, DataTable, EmptyState, KV, PageHead, SearchBox, Section, SidePanel, SummaryStrip, Tabs, TextField, fmtDate } from '@/components/AdminKit'
 import { Select } from '@/components/Select'
 import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { TODAY, invoiceTypeLabel, paymentStatus } from '@/lib/constants'
 import { cancelInvoiceApi, createInvoiceApi, verifyInvoiceApi } from '@/lib/api'
+import { isImageProof, isPdfProof } from '@/lib/fileProof'
 import { useApiInvoicesAdmin, useApiUnits } from '@/lib/hooks'
 
 type StatusFilter = 'all' | 'pending_verification' | 'unpaid' | 'paid'
@@ -23,6 +25,14 @@ export default function AdminBilling() {
   const [q, setQ] = useState('')
   const [selId, setSelId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [zoomUrl, setZoomUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!zoomUrl) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setZoomUrl(null)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [zoomUrl])
 
   const [unitId, setUnitId] = useState('')
   const [invType, setInvType] = useState('ipl')
@@ -89,8 +99,8 @@ export default function AdminBilling() {
         await createInvoiceApi({
           unit_id: Number(unitId),
           invoice_type: invType,
+          total_amount: num,
           due_date: dueDate,
-          items: [{ label: invoiceTypeLabel[invType] ?? invType, amount: num }],
         })
         reload()
         setAmount('')
@@ -223,10 +233,69 @@ export default function AdminBilling() {
                         {(paymentStatus[sel.payment_status] ?? { label: sel.payment_status }).label}
                       </Badge>,
                     ],
-                    ['Bukti transfer', sel.payment_proof_url ?? '-'],
+                    [
+                      'Bukti transfer',
+                      sel.payment_proof_url ? (
+                        isImageProof(sel.payment_proof_url) ? (
+                          <Badge key="p" tone="info">Foto terlampir</Badge>
+                        ) : isPdfProof(sel.payment_proof_url) ? (
+                          <Badge key="p" tone="info">PDF terlampir</Badge>
+                        ) : (
+                          sel.payment_proof_url
+                        )
+                      ) : (
+                        '-'
+                      ),
+                    ],
                   ]}
                 />
               </Section>
+              {sel.payment_proof_url && (
+                <Section title="Foto bukti transfer">
+                  {isImageProof(sel.payment_proof_url) ? (
+                    <button
+                      type="button"
+                      onClick={() => setZoomUrl(sel.payment_proof_url!)}
+                      aria-label="Perbesar foto bukti transfer"
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        borderRadius: 'var(--r-md)',
+                        overflow: 'hidden',
+                        border: '1px solid var(--line)',
+                        background: 'var(--surface-2)',
+                        cursor: 'zoom-in',
+                      }}
+                    >
+                      <img
+                        src={sel.payment_proof_url}
+                        alt={`Bukti transfer ${sel.invoice_number}`}
+                        style={{ display: 'block', width: '100%', maxHeight: 280, objectFit: 'contain' }}
+                      />
+                      <div
+                        className="text-xs text-muted"
+                        style={{ padding: '7px 10px', borderTop: '1px solid var(--line)', background: 'var(--surface)', textAlign: 'center', fontWeight: 600 }}
+                      >
+                        Klik foto untuk memperbesar
+                      </div>
+                    </button>
+                  ) : isPdfProof(sel.payment_proof_url) ? (
+                    <div className="proof" style={{ height: 'auto', padding: 16 }}>
+                      <Icon name="receipt" size={24} />
+                      <span>Dokumen PDF terlampir</span>
+                      <a href={sel.payment_proof_url} download={`bukti-${sel.invoice_number}.pdf`} target="_blank" rel="noreferrer" className="btn btn-soft btn-sm">
+                        Buka / Unduh PDF
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="proof" style={{ height: 'auto', padding: 16, textAlign: 'center' }}>
+                      <Icon name="receipt" size={22} />
+                      <b style={{ color: 'var(--ink)', wordBreak: 'break-word' }}>{sel.payment_proof_url}</b>
+                      <span className="text-xs">Hanya nama file yang tersimpan pada kiriman lama ini.</span>
+                    </div>
+                  )}
+                </Section>
+              )}
               {sel.payment_status === 'pending_verification' && (
                 <Actions>
                   <button className="btn btn-primary btn-block" disabled={busy} onClick={() => void verify(sel.id, 'approve')}>
@@ -248,6 +317,52 @@ export default function AdminBilling() {
           ) : null}
         </SidePanel>
       </AdminLayout>
+
+      {zoomUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau bukti pembayaran"
+          onClick={() => setZoomUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(10, 32, 26, 0.78)',
+            backdropFilter: 'blur(4px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 20,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'relative',
+              maxWidth: 'min(92vw, 760px)',
+              maxHeight: '90vh',
+              background: 'var(--surface)',
+              borderRadius: 'var(--r-lg)',
+              padding: 12,
+              boxShadow: 'var(--shadow-lg)',
+              display: 'grid',
+              gap: 10,
+            }}
+          >
+            <div className="between">
+              <b style={{ fontSize: 14 }}>Bukti Pembayaran</b>
+              <button type="button" className="icon-btn" style={{ width: 34, height: 34 }} aria-label="Tutup pratinjau" onClick={() => setZoomUrl(null)}>
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <img
+              src={zoomUrl}
+              alt="Bukti pembayaran penuh"
+              style={{ display: 'block', maxWidth: '100%', maxHeight: 'calc(90vh - 76px)', objectFit: 'contain', borderRadius: 'var(--r-sm)' }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

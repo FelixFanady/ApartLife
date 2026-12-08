@@ -58,6 +58,11 @@ export default function AdminUsers() {
 
   const createUser = async () => {
     if (!fullName.trim() || !phone.trim()) return
+    const trimmedEmail = email.trim()
+    if ((trimmedEmail || password) && password.length < 8) {
+      toast('Password minimal 8 karakter jika akun login diisi.', 'error')
+      return
+    }
     await runWithLock(async () => {
       try {
         await createProfileApi({
@@ -65,8 +70,9 @@ export default function AdminUsers() {
           phone_number: phone.trim(),
           role: newRole,
           unit_id: newRole === 'resident' && unitId ? Number(unitId) : null,
-          email: email.trim(),
-          password,
+          resident_type: newRole === 'resident' ? resType : null,
+          email: trimmedEmail || undefined,
+          password: password || undefined,
         })
         reload()
         setFullName('')
@@ -203,6 +209,7 @@ export default function AdminUsers() {
                 items={[
                   ['ID', sel.id],
                   ['Nama', sel.full_name],
+                  ['Login / Email', sel.email ?? '-'],
                   ['Role', <Badge key="r" tone={roleTone[sel.role] ?? 'neutral'}>{sel.role}</Badge>],
                   ['Telepon', sel.phone_number],
                   ['Unit', sel.unit_id ? unitMap.get(sel.unit_id) ?? `#${sel.unit_id}` : '-'],

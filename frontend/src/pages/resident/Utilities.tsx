@@ -62,7 +62,7 @@ export default function Utilities() {
 
   const recordsMap = useMemo<Record<UtilityType, UtilityRow[]>>(
     () => ({
-      electricity: (apiRecordsElec ?? []).map((r) => ({
+      electricity: [...(apiRecordsElec ?? [])].reverse().map((r) => ({
         id: r.id,
         unit_id: r.unit_id,
         invoice_id: r.invoice_id ?? null,
@@ -73,7 +73,7 @@ export default function Utilities() {
         usage_total: parseFloat(r.usage_total),
         reading_date: r.reading_date,
       })),
-      water: (apiRecordsWater ?? []).map((r) => ({
+      water: [...(apiRecordsWater ?? [])].reverse().map((r) => ({
         id: r.id,
         unit_id: r.unit_id,
         invoice_id: r.invoice_id ?? null,
@@ -368,52 +368,78 @@ export default function Utilities() {
       <div className="util-aside">
         {!isWater ? (
           <section className="card util-side">
-            <div className="card-head">
-              <div>
-                <div className="h-card">Beli token listrik</div>
-                <div className="text-xs text-muted">Kode token muncul setelah pembayaran lunas</div>
-              </div>
-              <span className="stat-icon util-bolt">
-                <Icon name="bolt" size={18} />
-              </span>
-            </div>
-            <div className="nominal-grid" role="group" aria-label="Pilih nominal">
-              {TOKEN_NOMINALS.map((n) => (
-                <button key={n} className="nominal" aria-pressed={nominal === n} onClick={() => setNominal(n)}>
-                  {`Rp${n / 1000}rb`}
-                  <span>≈ {num(kwhOf(n), 1)} kWh</span>
-                </button>
-              ))}
-            </div>
-            <div className="sum">
-              <div className="between">
-                <span className="text-muted">Nominal token</span>
-                <span>{rupiah(nominal)}</span>
-              </div>
-              <div className="between">
-                <span className="text-muted">Biaya admin</span>
-                <span>{rupiah(tariffs.electricity.admin_fee)}</span>
-              </div>
-              <div className="divider" />
-              <div className="between">
-                <b>Total bayar</b>
-                <b>{rupiah(total)}</b>
-              </div>
-            </div>
-            <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy} onClick={() => void buy()}>
-              {busy ? 'Memproses...' : 'Beli token'}
-            </button>
-            {notice !== null && (
-              <div className="notice" style={{ alignItems: 'flex-start' }}>
-                <Icon name="check" size={18} style={{ flex: 'none', marginTop: 2 }} />
-                <span>
-                  Invoice {notice.invoiceNumber} ({rupiah(notice.amount)}) dibuat.{' '}
-                  <Link to="/app/tagihan" style={{ textDecoration: 'underline' }}>
-                    Bayar di Tagihan
-                  </Link>
+            <div className="stack" style={{ gap: 14 }}>
+              <div className="card-head">
+                <div>
+                  <div className="h-card">Beli token listrik</div>
+                  <div className="text-xs text-muted">Kode token muncul setelah pembayaran lunas</div>
+                </div>
+                <span className="stat-icon util-bolt">
+                  <Icon name="bolt" size={18} />
                 </span>
               </div>
-            )}
+              <div className="field">
+                <span className="field-label">Pilih nominal token</span>
+                <div className="nominal-grid" role="group" aria-label="Pilih nominal">
+                  {TOKEN_NOMINALS.map((n) => (
+                    <button key={n} className="nominal" aria-pressed={nominal === n} onClick={() => setNominal(n)}>
+                      {`Rp${n / 1000}rb`}
+                      <span>≈ {num(kwhOf(n), 1)} kWh</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  padding: '10px 12px',
+                  borderRadius: 'var(--r-sm)',
+                  background: 'var(--green-50)',
+                  border: '1px solid var(--green-100)',
+                  fontSize: 12.5,
+                  color: 'var(--green-900)',
+                }}
+              >
+                <Icon name="bolt" size={16} style={{ flex: 'none', marginTop: 2 }} />
+                <div>
+                  Estimasi <b>≈ {num(kwhOf(nominal), 1)} kWh</b> (tarif {rupiah(tariffs.electricity.rate_per_unit)}/kWh). Bayar tagihan lalu tunggu verifikasi admin.
+                </div>
+              </div>
+            </div>
+
+            <div className="stack" style={{ gap: 12 }}>
+              <div className="sum">
+                <div className="between">
+                  <span className="text-muted">Nominal token</span>
+                  <span>{rupiah(nominal)}</span>
+                </div>
+                <div className="between">
+                  <span className="text-muted">Biaya admin</span>
+                  <span>{rupiah(tariffs.electricity.admin_fee)}</span>
+                </div>
+                <div className="divider" />
+                <div className="between">
+                  <b>Total bayar</b>
+                  <b>{rupiah(total)}</b>
+                </div>
+              </div>
+              <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy} onClick={() => void buy()}>
+                {busy ? 'Memproses...' : 'Beli token'}
+              </button>
+              {notice !== null && (
+                <div className="notice" style={{ alignItems: 'flex-start' }}>
+                  <Icon name="check" size={18} style={{ flex: 'none', marginTop: 2 }} />
+                  <span>
+                    Invoice {notice.invoiceNumber} ({rupiah(notice.amount)}) dibuat.{' '}
+                    <Link to="/app/tagihan" style={{ textDecoration: 'underline' }}>
+                      Bayar di Tagihan
+                    </Link>
+                  </span>
+                </div>
+              )}
+            </div>
           </section>
         ) : (
           latestWaterInv && (
@@ -439,43 +465,43 @@ export default function Utilities() {
             </section>
           )
         )}
-
-        {!isWater && (
-          <section className="util-history">
-            <SectionHead title="Riwayat token" action={<span className="text-sm text-muted">{tokens.length} transaksi</span>} />
-            {tokens.length === 0 ? (
-              <EmptyState icon="bolt" title="Belum ada pembelian token" />
-            ) : (
-              <div className="list">
-                {tokens.map((t) => (
-                  <div key={t.id} className="row token-row">
-                    <span className="row-icon util-bolt">
-                      <Icon name="bolt" size={20} />
-                    </span>
-                    <div className="row-main">
-                      <div className="row-title">
-                        {rupiah(t.nominal)} <span className="text-xs text-muted">≈ {num(kwhOf(t.nominal), 1)} kWh</span>
-                      </div>
-                      <div className={`row-sub ${t.token_code ? 'token-code' : ''}`}>{t.token_code ?? 'Menunggu pembayaran'}</div>
-                    </div>
-                    <div className="row-end">
-                      {t.token_code ? (
-                        <button className="btn btn-soft btn-sm" onClick={() => copy(t.id, t.token_code)} aria-label="Salin kode token">
-                          <Icon name={copiedId === t.id ? 'check' : 'copy'} size={15} />
-                          {copiedId === t.id ? 'Tersalin' : 'Salin'}
-                        </button>
-                      ) : (
-                        <Badge tone={t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'failed' ? 'Gagal' : 'Pending'}</Badge>
-                      )}
-                      <span className="text-xs text-muted">{t.invoice_number}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
       </div>
+
+      {!isWater && (
+        <section className="util-history">
+          <SectionHead title="Riwayat token" action={<span className="text-sm text-muted">{tokens.length} transaksi</span>} />
+          {tokens.length === 0 ? (
+            <EmptyState icon="bolt" title="Belum ada pembelian token" />
+          ) : (
+            <div className="list">
+              {tokens.map((t) => (
+                <div key={t.id} className="row token-row">
+                  <span className="row-icon util-bolt">
+                    <Icon name="bolt" size={20} />
+                  </span>
+                  <div className="row-main">
+                    <div className="row-title">
+                      {rupiah(t.nominal)} <span className="text-xs text-muted">≈ {num(kwhOf(t.nominal), 1)} kWh</span>
+                    </div>
+                    <div className={`row-sub ${t.token_code ? 'token-code' : ''}`}>{t.token_code ?? 'Menunggu pembayaran'}</div>
+                  </div>
+                  <div className="row-end">
+                    {t.token_code ? (
+                      <button className="btn btn-soft btn-sm" onClick={() => copy(t.id, t.token_code)} aria-label="Salin kode token">
+                        <Icon name={copiedId === t.id ? 'check' : 'copy'} size={15} />
+                        {copiedId === t.id ? 'Tersalin' : 'Salin'}
+                      </button>
+                    ) : (
+                      <Badge tone={t.status === 'failed' ? 'danger' : 'warning'}>{t.status === 'failed' ? 'Gagal' : 'Pending'}</Badge>
+                    )}
+                    <span className="text-xs text-muted">{t.invoice_number}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

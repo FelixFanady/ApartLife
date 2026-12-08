@@ -6,6 +6,7 @@ import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
 import { apiAssignTicket, apiUpdateTicketStatus, useApiProfiles, useApiTicketsAll } from '@/lib/hooks'
+import { isImageProof } from '@/lib/fileProof'
 
 type StatusFilter = 'all' | 'open' | 'assigned' | 'in_progress' | 'resolved'
 
@@ -133,6 +134,13 @@ export default function AdminMaintenance() {
                     ['Teknisi', sel.technician_name ?? 'Belum ditugaskan'],
                   ]}
                 />
+                {sel.photo_url && isImageProof(sel.photo_url) && (
+                  <img
+                    src={sel.photo_url}
+                    alt={`Foto ${sel.title}`}
+                    style={{ display: 'block', width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 'var(--r-md)', border: '1px solid var(--line)', background: 'var(--surface-2)' }}
+                  />
+                )}
               </Section>
 
               {(sel.status === 'open' || sel.status === 'assigned') && (

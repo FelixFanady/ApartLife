@@ -8,17 +8,26 @@ import { TSTEPS, TicketCard, byWorkOrder, isActiveTicket, stepIndex, tStepIcon, 
 import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
 import type { ApiTicket } from '@/lib/api'
 import { apiUpdateTicketStatus, useApiTickets } from '@/lib/hooks'
+import { isImageProof } from '@/lib/fileProof'
 
-type Filter = 'active' | 'assigned' | 'in_progress' | 'done'
+type Filter = 'active' | 'urgent' | 'assigned' | 'in_progress' | 'done'
 
 const filters: { value: Filter; label: string }[] = [
   { value: 'active', label: 'Semua aktif' },
+  { value: 'urgent', label: 'Urgent' },
   { value: 'assigned', label: 'Ditugaskan' },
   { value: 'in_progress', label: 'Dikerjakan' },
   { value: 'done', label: 'Selesai' },
 ]
 
-const inFilter = (t: ApiTicket, f: Filter) => (f === 'active' ? isActiveTicket(t) : f === 'done' ? !isActiveTicket(t) : t.status === f)
+const inFilter = (t: ApiTicket, f: Filter) =>
+  f === 'active'
+    ? isActiveTicket(t)
+    : f === 'urgent'
+      ? isActiveTicket(t) && t.priority === 'urgent'
+      : f === 'done'
+        ? !isActiveTicket(t)
+        : t.status === f
 
 export default function TechTickets() {
   const { data: apiTicketData, status: loadStatus, reload } = useApiTickets()
@@ -137,6 +146,13 @@ function TicketDetail({
             ['Status', <Badge key="s" tone={st.tone}>{st.label}</Badge>],
           ]}
         />
+        {t.photo_url && isImageProof(t.photo_url) && (
+          <img
+            src={t.photo_url}
+            alt={`Foto ${t.title}`}
+            style={{ display: 'block', width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 'var(--r-md)', border: '1px solid var(--line)', background: 'var(--surface-2)' }}
+          />
+        )}
       </Section>
 
       {t.status === 'assigned' && (

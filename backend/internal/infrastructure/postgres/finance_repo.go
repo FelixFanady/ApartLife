@@ -68,6 +68,7 @@ func (r *InvoiceRepo) Update(ctx context.Context, inv domain.Invoice) (domain.In
 }
 
 func (r *InvoiceRepo) NextIDAndNumber(ctx context.Context, now time.Time) (string, string, error) {
+	r.db.lockIDGen(ctx, "invoices")
 	var n int
 	err := r.db.q(ctx).QueryRow(ctx,
 		`SELECT COALESCE(MAX(NULLIF(regexp_replace(id, '[^0-9]', '', 'g'), '')::int), 0) + 1 FROM invoices`).Scan(&n)
@@ -163,6 +164,7 @@ func (r *UtilityRecordRepo) Create(ctx context.Context, rec domain.UtilityRecord
 }
 
 func (r *UtilityRecordRepo) NextID(ctx context.Context) (string, error) {
+	r.db.lockIDGen(ctx, "utility_records")
 	var n int
 	err := r.db.q(ctx).QueryRow(ctx,
 		`SELECT COALESCE(MAX(NULLIF(regexp_replace(id, '[^0-9]', '', 'g'), '')::int), 0) + 1 FROM utility_records`).Scan(&n)
@@ -178,49 +180,65 @@ func NewTokenPurchaseRepo(db *DB) *TokenPurchaseRepo { return &TokenPurchaseRepo
 
 func scanTokenPurchase(r pgx.Row) (domain.TokenPurchase, error) {
 	var tp domain.TokenPurchase
-	err := r.Scan(&tp.ID, &tp.UnitID, &tp.InvoiceID, decimalScan{&tp.Nominal}, &tp.TokenCode, &tp.Status)
+	err := r.Scan(&tp.ID, &tp.UnitID, &tp.InvoiceID, &tp.InvoiceNumber, decimalScan{&tp.Nominal}, &tp.TokenCode, &tp.Status)
 	return tp, err
 }
 
 func (r *TokenPurchaseRepo) List(ctx context.Context, f domain.TokenPurchaseFilter, p domain.PageRequest) (domain.Page[domain.TokenPurchase], error) {
 	w := &where{}
 	if f.UnitID != nil {
-		w.add("unit_id = ?", *f.UnitID)
+		w.add("tp.unit_id = ?", *f.UnitID)
 	}
 	if f.Status != nil {
-		w.add("status = ?", string(*f.Status))
+		w.add("tp.status = ?", string(*f.Status))
 	}
 	return listPage(ctx, r.db,
-		`SELECT COUNT(*) FROM token_purchases`,
-		`SELECT id, unit_id, invoice_id, nominal::text, token_code, status FROM token_purchases`,
-		`id DESC`, w, p, func(rows pgx.Rows) (domain.TokenPurchase, error) { return scanTokenPurchase(rows) })
+		`SELECT COUNT(*) FROM token_purchases tp`,
+		`SELECT tp.id, tp.unit_id, tp.invoice_id, COALESCE(inv.invoice_number, ''), tp.nominal::text, tp.token_code, tp.status
+		 FROM token_purchases tp
+		 LEFT JOIN invoices inv ON inv.id = tp.invoice_id`,
+		`tp.id DESC`, w, p, func(rows pgx.Rows) (domain.TokenPurchase, error) { return scanTokenPurchase(rows) })
 }
 
 func (r *TokenPurchaseRepo) GetByInvoiceID(ctx context.Context, invoiceID string) (domain.TokenPurchase, error) {
 	tp, err := scanTokenPurchase(r.db.q(ctx).QueryRow(ctx,
-		`SELECT id, unit_id, invoice_id, nominal::text, token_code, status FROM token_purchases WHERE invoice_id = $1`, invoiceID))
+		`SELECT tp.id, tp.unit_id, tp.invoice_id, COALESCE(inv.invoice_number, ''), tp.nominal::text, tp.token_code, tp.status
+		 FROM token_purchases tp
+		 LEFT JOIN invoices inv ON inv.id = tp.invoice_id
+		 WHERE tp.invoice_id = $1`, invoiceID))
 	return tp, mapErr(err, "token_purchase")
 }
 
 func (r *TokenPurchaseRepo) Create(ctx context.Context, tp domain.TokenPurchase) (domain.TokenPurchase, error) {
 	out, err := scanTokenPurchase(r.db.q(ctx).QueryRow(ctx,
-		`INSERT INTO token_purchases (id, unit_id, invoice_id, nominal, token_code, status)
-		 VALUES ($1, $2, $3, $4, $5, $6)
-		 RETURNING id, unit_id, invoice_id, nominal::text, token_code, status`,
+		`WITH inserted AS (
+		   INSERT INTO token_purchases (id, unit_id, invoice_id, nominal, token_code, status)
+		   VALUES ($1, $2, $3, $4, $5, $6)
+		   RETURNING id, unit_id, invoice_id, nominal, token_code, status
+		 )
+		 SELECT i.id, i.unit_id, i.invoice_id, COALESCE(inv.invoice_number, ''), i.nominal::text, i.token_code, i.status
+		 FROM inserted i
+		 LEFT JOIN invoices inv ON inv.id = i.invoice_id`,
 		tp.ID, tp.UnitID, tp.InvoiceID, tp.Nominal.String(), tp.TokenCode, string(tp.Status)))
 	return out, mapErr(err, "token_purchase")
 }
 
 func (r *TokenPurchaseRepo) Update(ctx context.Context, tp domain.TokenPurchase) (domain.TokenPurchase, error) {
 	out, err := scanTokenPurchase(r.db.q(ctx).QueryRow(ctx,
-		`UPDATE token_purchases SET token_code = $2, status = $3
-		 WHERE id = $1
-		 RETURNING id, unit_id, invoice_id, nominal::text, token_code, status`,
+		`WITH updated AS (
+		   UPDATE token_purchases SET token_code = $2, status = $3
+		   WHERE id = $1
+		   RETURNING id, unit_id, invoice_id, nominal, token_code, status
+		 )
+		 SELECT u.id, u.unit_id, u.invoice_id, COALESCE(inv.invoice_number, ''), u.nominal::text, u.token_code, u.status
+		 FROM updated u
+		 LEFT JOIN invoices inv ON inv.id = u.invoice_id`,
 		tp.ID, tp.TokenCode, string(tp.Status)))
 	return out, mapErr(err, "token_purchase")
 }
 
 func (r *TokenPurchaseRepo) NextID(ctx context.Context) (string, error) {
+	r.db.lockIDGen(ctx, "token_purchases")
 	var n int
 	err := r.db.q(ctx).QueryRow(ctx,
 		`SELECT COALESCE(MAX(NULLIF(regexp_replace(id, '[^0-9]', '', 'g'), '')::int), 0) + 1 FROM token_purchases`).Scan(&n)

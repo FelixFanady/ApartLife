@@ -1,4 +1,29 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
 backend/.env
 frontend/.env
-.env
+
+# Go build & test artifacts
+*.exe
+*.test
+*.out
+backend/bin/
+backend/tmp/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+
+# Logs, OS & Editor
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Markdown docs (kecuali README.md)
 *.md
+!README.md

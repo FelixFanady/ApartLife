@@ -110,6 +110,7 @@ func (s *ProfileService) GetProfile(ctx context.Context, id string) (domain.Prof
 type CreateProfileInput struct {
 	UnitID       *int                 `json:"unit_id"`
 	FullName     string               `json:"full_name"`
+	Email        *string              `json:"email"`
 	PhoneNumber  string               `json:"phone_number"`
 	Role         domain.Role          `json:"role"`
 	ResidentType *domain.ResidentType `json:"resident_type"`
@@ -125,6 +126,10 @@ func (s *ProfileService) CreateProfile(ctx context.Context, in CreateProfileInpu
 	if err != nil {
 		return domain.Profile{}, err
 	}
+	email, err := optionalText("email", in.Email, 120)
+	if err != nil {
+		return domain.Profile{}, err
+	}
 	if !in.Role.Valid() {
 		return domain.Profile{}, domain.Invalid("role must be admin, resident, or technician")
 	}
@@ -135,6 +140,13 @@ func (s *ProfileService) CreateProfile(ctx context.Context, in CreateProfileInpu
 	} else {
 		in.UnitID = nil
 		in.ResidentType = nil
+	}
+	pw := strings.TrimSpace(in.Password)
+	if pw != "" && len(pw) < 8 {
+		return domain.Profile{}, domain.Invalid("password must be at least 8 characters")
+	}
+	if email != nil && pw == "" {
+		return domain.Profile{}, domain.Invalid("password is required when email is provided")
 	}
 
 	prefix := "STF"
@@ -159,19 +171,24 @@ func (s *ProfileService) CreateProfile(ctx context.Context, in CreateProfileInpu
 		if err != nil {
 			return err
 		}
-		if strings.TrimSpace(in.Password) != "" {
-			hash, err := s.hasher.Hash(in.Password)
+		if pw != "" {
+			hash, err := s.hasher.Hash(pw)
 			if err != nil {
 				return err
 			}
+			identifier := id
+			if email != nil {
+				identifier = *email
+			}
 			if err := s.auth.Upsert(ctx, domain.AuthCredential{
 				ProfileID:    id,
-				Identifier:   id,
+				Identifier:   identifier,
 				PasswordHash: hash,
 				UpdatedAt:    s.clock.Now(),
 			}); err != nil {
 				return err
 			}
+			pr.Email = &identifier
 		}
 		out = pr
 		return nil
@@ -221,6 +238,14 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, id string, in Update
 		}
 		existing.ResidentType = in.ResidentType
 	}
+	if existing.Role == domain.RoleResident {
+		if existing.ResidentType == nil || !existing.ResidentType.Valid() {
+			return domain.Profile{}, domain.Invalid("resident_type is required for resident role")
+		}
+	} else {
+		existing.UnitID = nil
+		existing.ResidentType = nil
+	}
 	return s.profiles.Update(ctx, existing)
 }
 
@@ -258,17 +283,26 @@ func (s *ProfileService) CreateAccessCard(ctx context.Context, in CreateAccessCa
 	if err != nil {
 		return domain.AccessCard{}, err
 	}
-	id, err := s.cards.NextID(ctx)
-	if err != nil {
-		return domain.AccessCard{}, err
-	}
-	return s.cards.Create(ctx, domain.AccessCard{
-		ID:              id,
-		UnitID:          in.UnitID,
-		RFIDUID:         rfid,
-		HolderName:      holder,
-		AuthorizedFloor: in.AuthorizedFloor,
+	var out domain.AccessCard
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.cards.NextID(ctx)
+		if err != nil {
+			return err
+		}
+		c, err := s.cards.Create(ctx, domain.AccessCard{
+			ID:              id,
+			UnitID:          in.UnitID,
+			RFIDUID:         rfid,
+			HolderName:      holder,
+			AuthorizedFloor: in.AuthorizedFloor,
+		})
+		if err != nil {
+			return err
+		}
+		out = c
+		return nil
 	})
+	return out, err
 }
 
 type UpdateAccessCardInput struct {

@@ -73,23 +73,32 @@ func (s *BillingService) CreateInvoice(ctx context.Context, in CreateInvoiceInpu
 	if _, err := s.units.GetByID(ctx, in.UnitID); err != nil {
 		return domain.Invoice{}, err
 	}
-	id, num, err := s.invoices.NextIDAndNumber(ctx, s.clock.Now())
-	if err != nil {
-		return domain.Invoice{}, err
-	}
-	return s.invoices.Create(ctx, domain.Invoice{
-		ID:            id,
-		InvoiceNumber: num,
-		UnitID:        in.UnitID,
-		InvoiceType:   in.InvoiceType,
-		TotalAmount:   in.TotalAmount,
-		PaymentStatus: domain.PaymentUnpaid,
-		DueDate:       in.DueDate,
+	var out domain.Invoice
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, num, err := s.invoices.NextIDAndNumber(ctx, s.clock.Now())
+		if err != nil {
+			return err
+		}
+		inv, err := s.invoices.Create(ctx, domain.Invoice{
+			ID:            id,
+			InvoiceNumber: num,
+			UnitID:        in.UnitID,
+			InvoiceType:   in.InvoiceType,
+			TotalAmount:   in.TotalAmount,
+			PaymentStatus: domain.PaymentUnpaid,
+			DueDate:       in.DueDate,
+		})
+		if err != nil {
+			return err
+		}
+		out = inv
+		return nil
 	})
+	return out, err
 }
 
 func (s *BillingService) SubmitPaymentProof(ctx context.Context, p domain.Principal, id, proofURL string) (domain.Invoice, error) {
-	proofURL, err := validateURL("payment_proof_url", proofURL)
+	proofURL, err := validateFileOrURL("payment_proof_url", proofURL)
 	if err != nil {
 		return domain.Invoice{}, err
 	}

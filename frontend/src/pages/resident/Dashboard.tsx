@@ -60,11 +60,14 @@ export default function ResidentDashboard() {
   const tickets = apiTickets ?? []
   const facilities = apiFacilities ?? []
 
-  const electricityUsage = (apiElec ?? []).slice(-6).map((r) => ({
-    label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }),
-    value: parseFloat(r.usage_total),
-  }))
-  const latestWater = apiWater && apiWater.length > 0 ? apiWater[apiWater.length - 1] : null
+  const electricityUsage = (apiElec ?? [])
+    .slice(0, 6)
+    .reverse()
+    .map((r) => ({
+      label: new Date(r.reading_date).toLocaleDateString('id-ID', { month: 'short' }),
+      value: parseFloat(r.usage_total),
+    }))
+  const latestWater = apiWater && apiWater.length > 0 ? apiWater[0] : null
 
   const unpaid = invoices.filter((i) => i.payment_status === 'unpaid')
   const unpaidTotal = unpaid.reduce((s, i) => s + parseFloat(i.total_amount), 0)
@@ -208,7 +211,7 @@ export default function ResidentDashboard() {
                 <div className="row-title">{activeTicket.title}</div>
                 <div className="text-xs text-muted">{activeTicket.location ?? (unit ? `Unit ${unit.unit_number}` : '-')}</div>
               </div>
-              <Stepper steps={ticketSteps} current={Math.max(0, ticketSteps.indexOf(activeTicket.status))} labels={ticketStepLabels} icons={ticketStepIcons} />
+              <Stepper steps={ticketSteps} current={Math.max(0, ticketSteps.indexOf(activeTicket.status))} labels={ticketStepLabels} icons={ticketStepIcons} light />
             </>
           ) : (
             <div className="text-sm text-muted">Tidak ada tiket maintenance aktif.</div>

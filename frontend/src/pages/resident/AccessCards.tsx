@@ -6,7 +6,7 @@ import { useFeedback } from '@/components/Feedback'
 import { SkeletonCards } from '@/components/Skeleton'
 import { useApiAccessCards, useApiMe } from '@/lib/hooks'
 
-const maskUid = (uid: string) => `${uid.slice(0, 4)} ••••`
+const maskUid = (uid: string) => (uid.startsWith('*') ? '••••••••' : `${uid.slice(0, 4)} ••••`)
 
 export default function ResidentAccessCards() {
   const { toast } = useFeedback()
@@ -25,7 +25,7 @@ export default function ResidentAccessCards() {
   const copyUid = (id: string, uid: string) => {
     navigator.clipboard?.writeText(uid).then(() => {
       setCopiedId(id)
-      toast(`UID RFID ${uid} disalin.`, 'info')
+      toast(uid.startsWith('*') ? `UID tersensor (${uid}) disalin.` : `UID RFID ${uid} disalin.`, 'info')
       setTimeout(() => setCopiedId(null), 1500)
     })
   }

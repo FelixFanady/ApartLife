@@ -18,6 +18,7 @@ import { SkeletonCards } from '@/components/Skeleton'
 import { priorityInfo, ticketCategory, ticketStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
 import { apiCreateTicket, useApiMe, useApiTickets, type ApiTicket } from '@/lib/hooks'
+import { fileToProofDataUrl, isImageProof } from '@/lib/fileProof'
 
 const steps = ['open', 'assigned', 'in_progress', 'resolved', 'closed']
 const stepIcons: Record<string, IconName> = { open: 'receipt', assigned: 'user', in_progress: 'wrench', resolved: 'check', closed: 'sparkle' }
@@ -59,13 +60,15 @@ export default function Maintenance() {
     await runWithLock(async () => {
       try {
         const submittedTitle = title.trim()
+        const photoUrl = photo ? await fileToProofDataUrl(photo) : undefined
         await apiCreateTicket({
+          unit_id: where === 'unit' ? (me?.unit?.id ?? session?.unitId ?? null) : null,
           title: submittedTitle,
           description: desc.trim(),
           category: cat,
           priority: prio,
           location: where === 'unit' ? unitLabel : 'Area publik',
-          photo_url: photo?.name,
+          photo_url: photoUrl,
         })
         reload()
         setTitle('')
@@ -147,7 +150,6 @@ export default function Maintenance() {
                 {shown.map((t) => {
                   const c = ticketCategory[t.category] ?? ticketCategory['no issue']
                   const st = ticketStatus[t.status] ?? { label: t.status, tone: 'neutral' as const }
-                  const pr = priorityInfo[t.priority] ?? priorityInfo.medium
                   const open = openId === t.id
                   return (
                     <article key={t.id} className={`item-card ${open ? 'open' : ''}`}>
@@ -163,9 +165,6 @@ export default function Maintenance() {
                         </div>
                         <div className="row-end">
                           <Badge tone={st.tone}>{st.label}</Badge>
-                          <Badge tone={pr.tone} pill>
-                            {pr.label}
-                          </Badge>
                         </div>
                         <Icon name="chevronDown" size={18} className="chev" />
                       </button>
@@ -190,7 +189,17 @@ export default function Maintenance() {
                             {t.photo_url && (
                               <div>
                                 <dt>Foto</dt>
-                                <dd>{t.photo_url}</dd>
+                                <dd>
+                                  {isImageProof(t.photo_url) ? (
+                                    <img
+                                      src={t.photo_url}
+                                      alt="Foto kerusakan"
+                                      style={{ display: 'block', maxWidth: '100%', maxHeight: 180, borderRadius: 'var(--r-sm)', border: '1px solid var(--line)' }}
+                                    />
+                                  ) : (
+                                    t.photo_url
+                                  )}
+                                </dd>
                               </div>
                             )}
                           </dl>

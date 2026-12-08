@@ -125,12 +125,13 @@ const (
 )
 
 type TokenPurchase struct {
-	ID        string      `json:"id"`
-	UnitID    int         `json:"unit_id"`
-	InvoiceID string      `json:"invoice_id"`
-	Nominal   Decimal     `json:"nominal"`
-	TokenCode *string     `json:"token_code"`
-	Status    TokenStatus `json:"status"`
+	ID            string      `json:"id"`
+	UnitID        int         `json:"unit_id"`
+	InvoiceID     string      `json:"invoice_id"`
+	InvoiceNumber string      `json:"invoice_number,omitempty"`
+	Nominal       Decimal     `json:"nominal"`
+	TokenCode     *string     `json:"token_code"`
+	Status        TokenStatus `json:"status"`
 }
 
 func IsValidTokenNominal(n Decimal) bool {

@@ -61,12 +61,48 @@ func validateURL(name string, raw string) (string, error) {
 	return raw, nil
 }
 
-func optionalURL(name string, raw *string) (*string, error) {
+var allowedDataURLPrefixes = []string{
+	"data:image/jpeg;base64,",
+	"data:image/jpg;base64,",
+	"data:image/png;base64,",
+	"data:image/webp;base64,",
+	"data:image/gif;base64,",
+	"data:application/pdf;base64,",
+}
+
+func validateFileOrURL(name string, raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", domain.Invalid("%s is required", name)
+	}
+	if strings.HasPrefix(strings.ToLower(raw), "data:") {
+		lower := strings.ToLower(raw)
+		for _, prefix := range allowedDataURLPrefixes {
+			if strings.HasPrefix(lower, prefix) {
+				payload := raw[len(prefix):]
+				if len(payload) == 0 || len(raw) > 8*1024*1024 {
+					return "", domain.Invalid("%s data URL is empty or too large", name)
+				}
+				return raw, nil
+			}
+		}
+		return "", domain.Invalid("%s must be a valid JPG, PNG, WebP, GIF, or PDF data URL", name)
+	}
+	if strings.Contains(raw, ":") {
+		return validateURL(name, raw)
+	}
+	if len(raw) > 255 || strings.Contains(raw, "..") || strings.ContainsAny(raw, "<>\"'\n\r\t") {
+		return "", domain.Invalid("%s must be a valid filename or http(s) URL", name)
+	}
+	return raw, nil
+}
+
+func optionalFileOrURL(name string, raw *string) (*string, error) {
 	raw = cleanPtr(raw)
 	if raw == nil {
 		return nil, nil
 	}
-	v, err := validateURL(name, *raw)
+	v, err := validateFileOrURL(name, *raw)
 	if err != nil {
 		return nil, err
 	}

@@ -65,7 +65,7 @@ func run(log *slog.Logger) error {
 	authSvc := usecase.NewAuthService(db, clock, profiles, authRepo, units, cards, hasher, tokens)
 	profileSvc := usecase.NewProfileService(db, clock, units, profiles, cards, authRepo, hasher)
 	billingSvc := usecase.NewBillingService(db, clock, units, invoices, tariffs, records, tokenPurchases)
-	maintSvc := usecase.NewMaintenanceService(clock, units, profiles, tickets)
+	maintSvc := usecase.NewMaintenanceService(db, clock, units, profiles, tickets)
 	facilitySvc := usecase.NewFacilityService(db, clock, facilities, bookings)
 
 	if cfg.AuthProvider == "local" {

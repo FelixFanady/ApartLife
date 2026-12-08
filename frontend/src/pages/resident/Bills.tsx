@@ -6,6 +6,7 @@ import { SkeletonBills } from '@/components/Skeleton'
 import { TODAY, invoiceTypeLabel, paymentStatus } from '@/lib/constants'
 import { useAuth } from '@/auth/AuthContext'
 import { apiSubmitProof, useApiInvoices, useApiMe } from '@/lib/hooks'
+import { fileToProofDataUrl, isImageProof, isPdfProof } from '@/lib/fileProof'
 import '@/styles/bills.css'
 
 type Filter = 'all' | 'unpaid' | 'pending_verification' | 'paid'
@@ -33,8 +34,9 @@ const typeIcon: Record<string, IconName> = {
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const MAX_MB = 5
 
-const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - new Date(TODAY).getTime()) / 86_400_000)
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+const daysUntil = (iso: string) =>
+  Math.round((new Date(`${iso.slice(0, 10)}T00:00`).getTime() - new Date(`${TODAY}T00:00`).getTime()) / 86_400_000)
+const fmtDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 
 const periodOf = (inv: InvoiceItem) => {
   const parts = inv.invoice_number.split('/')
@@ -135,10 +137,11 @@ export default function Bills() {
     setActive(true)
   }
 
-  const submitProof = async (id: string, fileName: string) => {
+  const submitProof = async (id: string, file: File) => {
     await runWithLock(async () => {
       try {
-        await apiSubmitProof(id, fileName)
+        const proofData = await fileToProofDataUrl(file)
+        await apiSubmitProof(id, proofData)
         reload()
         setSentId(id)
         toast('Bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.', 'success')
@@ -290,14 +293,25 @@ function InvoiceDetail({
   busy: boolean
   justSent: boolean
   onClose: () => void
-  onSubmit: (id: string, fileName: string) => void
+  onSubmit: (id: string, file: File) => void
 }) {
   const [file, setFile] = useState<File | null>(null)
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const st = paymentStatus[inv.payment_status] ?? { label: inv.payment_status, tone: 'neutral' as const }
   const due = dueInfo(inv)
   const va = vaNumber(inv, unitNumber)
+
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) {
+      setPreviewSrc(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setPreviewSrc(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
 
   const copy = () => {
     navigator.clipboard?.writeText(va.replace(/\s/g, '')).then(() => {
@@ -409,8 +423,13 @@ function InvoiceDetail({
               </div>
             </div>
           </label>
+          {previewSrc && (
+            <div style={{ borderRadius: 'var(--r-md)', overflow: 'hidden', border: '1px solid var(--line)', background: 'var(--surface-2)' }}>
+              <img src={previewSrc} alt="Pratinjau bukti transfer" style={{ display: 'block', width: '100%', maxHeight: 200, objectFit: 'contain' }} />
+            </div>
+          )}
           {error && <div className="text-xs due-danger">{error}</div>}
-          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy || !file} onClick={() => file && onSubmit(inv.id, file.name)}>
+          <button className="btn btn-primary btn-block" style={{ height: 48 }} disabled={busy || !file} onClick={() => file && onSubmit(inv.id, file)}>
             {busy ? 'Mengirim...' : 'Kirim bukti pembayaran'}
           </button>
         </>
@@ -433,7 +452,26 @@ function InvoiceDetail({
               </span>
               <div>
                 <div className="tl-title">Bukti pembayaran dikirim</div>
-                <div className="text-xs text-muted">{inv.payment_proof_url ?? 'bukti_transfer.jpg'}</div>
+                {isImageProof(inv.payment_proof_url) ? (
+                  <img
+                    src={inv.payment_proof_url!}
+                    alt="Bukti pembayaran"
+                    style={{
+                      display: 'block',
+                      marginTop: 8,
+                      width: '100%',
+                      maxHeight: 180,
+                      objectFit: 'contain',
+                      borderRadius: 'var(--r-sm)',
+                      border: '1px solid var(--line)',
+                      background: 'var(--surface-2)',
+                    }}
+                  />
+                ) : (
+                  <div className="text-xs text-muted">
+                    {isPdfProof(inv.payment_proof_url) ? 'Dokumen PDF terlampir' : (inv.payment_proof_url ?? 'bukti_transfer.jpg')}
+                  </div>
+                )}
               </div>
             </li>
             <li className="current">
