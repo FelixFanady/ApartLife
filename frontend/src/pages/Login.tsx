@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "@/components/Icon";
 import { useFeedback } from "@/components/Feedback";
 import { roleLabel, useAuth, type Role } from "@/auth/AuthContext";
@@ -204,6 +204,21 @@ export default function Login() {
 
           <div className="login-foot">
             <span>Butuh akses? Hubungi Building Management</span>
+            <Link
+              to="/install"
+              className="link"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                marginTop: 6,
+                fontWeight: 700,
+                color: "var(--green-900)",
+              }}
+            >
+              <Icon name="smartphone" size={14} />
+              Pasang aplikasi di HP / Desktop
+            </Link>
           </div>
         </form>
       </section>

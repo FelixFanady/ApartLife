@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
 import { AppShell } from '@/layout/AppShell'
 import Login from '@/pages/Login'
+import Install from '@/pages/Install'
 import Profile from '@/pages/Profile'
 import ComingSoon from '@/pages/ComingSoon'
 import ResidentDashboard from '@/pages/resident/Dashboard'
@@ -48,6 +49,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={session ? <Navigate to="/app" replace /> : <Login />} />
+      <Route path="/install" element={<Install />} />
       <Route
         path="/app"
         element={
