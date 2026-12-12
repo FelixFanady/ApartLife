@@ -48,6 +48,16 @@ func (r *InvoiceRepo) GetByID(ctx context.Context, id string) (domain.Invoice, e
 	return inv, mapErr(err, "invoice")
 }
 
+func (r *InvoiceRepo) HasActiveByUnit(ctx context.Context, unitID int) (bool, error) {
+	var exists bool
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT EXISTS(
+			SELECT 1 FROM invoices
+			WHERE unit_id = $1 AND payment_status IN ('unpaid', 'pending_verification')
+		)`, unitID).Scan(&exists)
+	return exists, err
+}
+
 func (r *InvoiceRepo) Create(ctx context.Context, inv domain.Invoice) (domain.Invoice, error) {
 	out, err := scanInvoice(r.db.q(ctx).QueryRow(ctx,
 		`INSERT INTO invoices (id, invoice_number, unit_id, invoice_type, total_amount, payment_status, payment_proof_url, due_date, paid_at)

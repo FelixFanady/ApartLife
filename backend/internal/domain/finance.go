@@ -161,6 +161,7 @@ type TokenPurchaseFilter struct {
 type InvoiceRepository interface {
 	List(ctx context.Context, f InvoiceFilter, p PageRequest) (Page[Invoice], error)
 	GetByID(ctx context.Context, id string) (Invoice, error)
+	HasActiveByUnit(ctx context.Context, unitID int) (bool, error)
 	Create(ctx context.Context, inv Invoice) (Invoice, error)
 	Update(ctx context.Context, inv Invoice) (Invoice, error)
 	NextIDAndNumber(ctx context.Context, now time.Time) (id string, number string, err error)

@@ -7,12 +7,14 @@ import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { towers } from '@/lib/constants'
 import { createUnitApi, deleteUnitApi, updateUnitApi, type ApiUnit } from '@/lib/api'
-import { useApiUnits } from '@/lib/hooks'
+import { useApiInvoices, useApiProfiles, useApiUnits } from '@/lib/hooks'
 
 type TowerFilter = 'all' | 'B1' | 'B2' | 'B3'
 
 export default function Units() {
   const { data: apiUnits, status: loadStatus, reload } = useApiUnits()
+  const { data: apiInvoices } = useApiInvoices()
+  const { data: apiResidents } = useApiProfiles({ role: 'resident' })
   const { busy, toast, runWithLock, confirmDelete } = useFeedback()
   const units = apiUnits ?? []
 
@@ -59,6 +61,34 @@ export default function Units() {
     [units, tower, q],
   )
 
+  const occupiedUnitIds = useMemo(() => {
+    const ids = new Set<number>()
+    for (const r of apiResidents ?? []) {
+      if (r.unit_id != null) ids.add(r.unit_id)
+    }
+    return ids
+  }, [apiResidents])
+
+  const activeInvoiceUnitIds = useMemo(() => {
+    const ids = new Set<number>()
+    for (const inv of apiInvoices ?? []) {
+      if (inv.payment_status === 'unpaid' || inv.payment_status === 'pending_verification') {
+        ids.add(inv.unit_id)
+      }
+    }
+    return ids
+  }, [apiInvoices])
+
+  const getDeleteBlockReason = useCallback(
+    (u: ApiUnit): string | null => {
+      if (u.status === 'occupied') return 'Unit masih berstatus dihuni dan tidak dapat dihapus.'
+      if (occupiedUnitIds.has(u.id)) return 'Unit masih memiliki penghuni terdaftar dan tidak dapat dihapus.'
+      if (activeInvoiceUnitIds.has(u.id)) return 'Unit masih memiliki tagihan aktif dan tidak dapat dihapus.'
+      return null
+    },
+    [occupiedUnitIds, activeInvoiceUnitIds],
+  )
+
   const occupied = units.filter((u) => u.status === 'occupied').length
   const pager = usePagination(rows, [tower, q])
 
@@ -95,6 +125,11 @@ export default function Units() {
   }
 
   const removeUnit = async (u: ApiUnit) => {
+    const blockReason = getDeleteBlockReason(u)
+    if (blockReason) {
+      toast(blockReason, 'error')
+      return
+    }
     const ok = await confirmDelete({
       title: `Hapus unit ${u.unit_number}?`,
       item: `Unit ${u.unit_number} · Tower ${u.tower_block} · Lt. ${u.floor}`,
@@ -164,16 +199,30 @@ export default function Units() {
                 },
                 {
                   label: 'Aksi',
-                  render: (u) => (
-                    <div className="row-flex" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
-                      <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => openEdit(u)}>
-                        Edit
-                      </button>
-                      <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void removeUnit(u)}>
-                        Hapus
-                      </button>
-                    </div>
-                  ),
+                  render: (u) => {
+                    const blockReason = getDeleteBlockReason(u)
+                    return (
+                      <div className="row-flex" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => openEdit(u)}>
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{
+                            color: 'var(--danger)',
+                            opacity: blockReason ? 0.45 : 1,
+                            cursor: blockReason ? 'not-allowed' : undefined,
+                          }}
+                          disabled={busy || Boolean(blockReason)}
+                          title={blockReason ?? undefined}
+                          onClick={() => void removeUnit(u)}
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    )
+                  },
                 },
               ]}
               mobile={(u) => ({
@@ -220,19 +269,34 @@ export default function Units() {
                 <button className="btn btn-primary btn-block" disabled={busy || !unitNumber.trim()} onClick={() => void saveUnit()}>
                   {busy ? 'Menyimpan...' : mode === 'create' ? 'Simpan unit' : 'Simpan perubahan'}
                 </button>
-                {mode === 'edit' && editId !== null && (
-                  <button
-                    className="btn btn-ghost btn-block"
-                    style={{ color: 'var(--danger)' }}
-                    disabled={busy}
-                    onClick={() => {
-                      const target = units.find((u) => u.id === editId)
-                      if (target) void removeUnit(target)
-                    }}
-                  >
-                    Hapus unit
-                  </button>
-                )}
+                {mode === 'edit' && editId !== null && (() => {
+                  const target = units.find((u) => u.id === editId)
+                  const blockReason = target ? getDeleteBlockReason(target) : null
+                  return (
+                    <>
+                      <button
+                        className="btn btn-ghost btn-block"
+                        style={{
+                          color: 'var(--danger)',
+                          opacity: blockReason ? 0.45 : 1,
+                          cursor: blockReason ? 'not-allowed' : undefined,
+                        }}
+                        disabled={busy || Boolean(blockReason)}
+                        title={blockReason ?? undefined}
+                        onClick={() => {
+                          if (target) void removeUnit(target)
+                        }}
+                      >
+                        Hapus unit
+                      </button>
+                      {blockReason && (
+                        <span className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
+                          {blockReason}
+                        </span>
+                      )}
+                    </>
+                  )
+                })()}
               </Actions>
             </div>
           )}

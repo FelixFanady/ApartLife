@@ -63,7 +63,7 @@ func run(log *slog.Logger) error {
 	bookings := postgres.NewBookingRepo(db)
 
 	authSvc := usecase.NewAuthService(db, clock, profiles, authRepo, units, cards, hasher, tokens)
-	profileSvc := usecase.NewProfileService(db, clock, units, profiles, cards, authRepo, hasher)
+	profileSvc := usecase.NewProfileService(db, clock, units, profiles, cards, authRepo, invoices, hasher)
 	billingSvc := usecase.NewBillingService(db, clock, units, invoices, tariffs, records, tokenPurchases)
 	maintSvc := usecase.NewMaintenanceService(db, clock, units, profiles, tickets)
 	facilitySvc := usecase.NewFacilityService(db, clock, facilities, bookings)

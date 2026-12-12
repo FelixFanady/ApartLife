@@ -14,6 +14,7 @@ type ProfileService struct {
 	profiles domain.ProfileRepository
 	cards    domain.AccessCardRepository
 	auth     domain.AuthRepository
+	invoices domain.InvoiceRepository
 	hasher   PasswordHasher
 }
 
@@ -24,11 +25,12 @@ func NewProfileService(
 	profiles domain.ProfileRepository,
 	cards domain.AccessCardRepository,
 	auth domain.AuthRepository,
+	invoices domain.InvoiceRepository,
 	hasher PasswordHasher,
 ) *ProfileService {
 	return &ProfileService{
 		tx: tx, clock: clock, units: units, profiles: profiles,
-		cards: cards, auth: auth, hasher: hasher,
+		cards: cards, auth: auth, invoices: invoices, hasher: hasher,
 	}
 }
 
@@ -114,6 +116,27 @@ func (s *ProfileService) UpdateUnit(ctx context.Context, id int, in UnitInput) (
 }
 
 func (s *ProfileService) DeleteUnit(ctx context.Context, id int) error {
+	u, err := s.units.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u.Status == domain.UnitOccupied {
+		return domain.Conflict("unit %s masih berstatus dihuni dan tidak dapat dihapus", u.UnitNumber)
+	}
+	residents, err := s.profiles.List(ctx, domain.ProfileFilter{UnitID: &id}, domain.PageRequest{Limit: 1})
+	if err != nil {
+		return err
+	}
+	if residents.Total > 0 {
+		return domain.Conflict("unit %s masih memiliki penghuni terdaftar dan tidak dapat dihapus", u.UnitNumber)
+	}
+	hasActiveInv, err := s.invoices.HasActiveByUnit(ctx, id)
+	if err != nil {
+		return err
+	}
+	if hasActiveInv {
+		return domain.Conflict("unit %s masih memiliki tagihan aktif dan tidak dapat dihapus", u.UnitNumber)
+	}
 	return s.units.Delete(ctx, id)
 }
 
