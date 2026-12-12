@@ -81,9 +81,17 @@ export default function Units() {
 
   const getDeleteBlockReason = useCallback(
     (u: ApiUnit): string | null => {
-      if (u.status === 'occupied') return 'Unit masih berstatus dihuni dan tidak dapat dihapus.'
-      if (occupiedUnitIds.has(u.id)) return 'Unit masih memiliki penghuni terdaftar dan tidak dapat dihapus.'
-      if (activeInvoiceUnitIds.has(u.id)) return 'Unit masih memiliki tagihan aktif dan tidak dapat dihapus.'
+      const isOccupied = u.status === 'occupied' || occupiedUnitIds.has(u.id)
+      const hasActiveBills = activeInvoiceUnitIds.has(u.id)
+      if (isOccupied && hasActiveBills) {
+        return `Unit ${u.unit_number} tidak dapat dihapus karena masih dihuni dan masih memiliki tagihan aktif.`
+      }
+      if (isOccupied) {
+        return `Unit ${u.unit_number} tidak dapat dihapus karena masih dihuni.`
+      }
+      if (hasActiveBills) {
+        return `Unit ${u.unit_number} tidak dapat dihapus karena masih memiliki tagihan aktif.`
+      }
       return null
     },
     [occupiedUnitIds, activeInvoiceUnitIds],
@@ -199,30 +207,16 @@ export default function Units() {
                 },
                 {
                   label: 'Aksi',
-                  render: (u) => {
-                    const blockReason = getDeleteBlockReason(u)
-                    return (
-                      <div className="row-flex" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
-                        <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => openEdit(u)}>
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{
-                            color: 'var(--danger)',
-                            opacity: blockReason ? 0.45 : 1,
-                            cursor: blockReason ? 'not-allowed' : undefined,
-                          }}
-                          disabled={busy || Boolean(blockReason)}
-                          title={blockReason ?? undefined}
-                          onClick={() => void removeUnit(u)}
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    )
-                  },
+                  render: (u) => (
+                    <div className="row-flex" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                      <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => openEdit(u)}>
+                        Edit
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} disabled={busy} onClick={() => void removeUnit(u)}>
+                        Hapus
+                      </button>
+                    </div>
+                  ),
                 },
               ]}
               mobile={(u) => ({
@@ -269,34 +263,19 @@ export default function Units() {
                 <button className="btn btn-primary btn-block" disabled={busy || !unitNumber.trim()} onClick={() => void saveUnit()}>
                   {busy ? 'Menyimpan...' : mode === 'create' ? 'Simpan unit' : 'Simpan perubahan'}
                 </button>
-                {mode === 'edit' && editId !== null && (() => {
-                  const target = units.find((u) => u.id === editId)
-                  const blockReason = target ? getDeleteBlockReason(target) : null
-                  return (
-                    <>
-                      <button
-                        className="btn btn-ghost btn-block"
-                        style={{
-                          color: 'var(--danger)',
-                          opacity: blockReason ? 0.45 : 1,
-                          cursor: blockReason ? 'not-allowed' : undefined,
-                        }}
-                        disabled={busy || Boolean(blockReason)}
-                        title={blockReason ?? undefined}
-                        onClick={() => {
-                          if (target) void removeUnit(target)
-                        }}
-                      >
-                        Hapus unit
-                      </button>
-                      {blockReason && (
-                        <span className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
-                          {blockReason}
-                        </span>
-                      )}
-                    </>
-                  )
-                })()}
+                {mode === 'edit' && editId !== null && (
+                  <button
+                    className="btn btn-ghost btn-block"
+                    style={{ color: 'var(--danger)' }}
+                    disabled={busy}
+                    onClick={() => {
+                      const target = units.find((u) => u.id === editId)
+                      if (target) void removeUnit(target)
+                    }}
+                  >
+                    Hapus unit
+                  </button>
+                )}
               </Actions>
             </div>
           )}

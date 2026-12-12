@@ -87,6 +87,7 @@ func TestDeleteUnitGuards(t *testing.T) {
 		residents   int
 		hasActive   bool
 		wantErrKind domain.Kind
+		wantErrMsg  string
 		wantDeleted bool
 	}{
 		{
@@ -98,18 +99,28 @@ func TestDeleteUnitGuards(t *testing.T) {
 			name:        "occupied status blocked",
 			unit:        domain.Unit{ID: 2, UnitNumber: "417", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitOccupied},
 			wantErrKind: domain.KindConflict,
+			wantErrMsg:  "unit 417 tidak dapat dihapus karena masih dihuni",
 		},
 		{
 			name:        "registered resident blocked",
 			unit:        domain.Unit{ID: 3, UnitNumber: "418", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitVacant},
 			residents:   1,
 			wantErrKind: domain.KindConflict,
+			wantErrMsg:  "unit 418 tidak dapat dihapus karena masih dihuni",
 		},
 		{
 			name:        "active invoice blocked",
 			unit:        domain.Unit{ID: 4, UnitNumber: "419", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitVacant},
 			hasActive:   true,
 			wantErrKind: domain.KindConflict,
+			wantErrMsg:  "unit 419 tidak dapat dihapus karena masih memiliki tagihan aktif",
+		},
+		{
+			name:        "occupied and active invoice blocked",
+			unit:        domain.Unit{ID: 5, UnitNumber: "420", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitOccupied},
+			hasActive:   true,
+			wantErrKind: domain.KindConflict,
+			wantErrMsg:  "unit 420 tidak dapat dihapus karena masih dihuni dan masih memiliki tagihan aktif",
 		},
 	}
 
@@ -124,6 +135,9 @@ func TestDeleteUnitGuards(t *testing.T) {
 			if tc.wantErrKind != 0 {
 				if !domain.IsKind(err, tc.wantErrKind) {
 					t.Fatalf("DeleteUnit() err = %v, want kind %v", err, tc.wantErrKind)
+				}
+				if err.Error() != tc.wantErrMsg {
+					t.Fatalf("DeleteUnit() err = %q, want %q", err.Error(), tc.wantErrMsg)
 				}
 			} else if err != nil {
 				t.Fatalf("DeleteUnit() unexpected err = %v", err)

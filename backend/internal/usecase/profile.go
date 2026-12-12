@@ -120,22 +120,25 @@ func (s *ProfileService) DeleteUnit(ctx context.Context, id int) error {
 	if err != nil {
 		return err
 	}
-	if u.Status == domain.UnitOccupied {
-		return domain.Conflict("unit %s masih berstatus dihuni dan tidak dapat dihapus", u.UnitNumber)
-	}
-	residents, err := s.profiles.List(ctx, domain.ProfileFilter{UnitID: &id}, domain.PageRequest{Limit: 1})
-	if err != nil {
-		return err
-	}
-	if residents.Total > 0 {
-		return domain.Conflict("unit %s masih memiliki penghuni terdaftar dan tidak dapat dihapus", u.UnitNumber)
+	isOccupied := u.Status == domain.UnitOccupied
+	if !isOccupied {
+		residents, err := s.profiles.List(ctx, domain.ProfileFilter{UnitID: &id}, domain.PageRequest{Limit: 1})
+		if err != nil {
+			return err
+		}
+		isOccupied = residents.Total > 0
 	}
 	hasActiveInv, err := s.invoices.HasActiveByUnit(ctx, id)
 	if err != nil {
 		return err
 	}
-	if hasActiveInv {
-		return domain.Conflict("unit %s masih memiliki tagihan aktif dan tidak dapat dihapus", u.UnitNumber)
+	switch {
+	case isOccupied && hasActiveInv:
+		return domain.Conflict("unit %s tidak dapat dihapus karena masih dihuni dan masih memiliki tagihan aktif", u.UnitNumber)
+	case isOccupied:
+		return domain.Conflict("unit %s tidak dapat dihapus karena masih dihuni", u.UnitNumber)
+	case hasActiveInv:
+		return domain.Conflict("unit %s tidak dapat dihapus karena masih memiliki tagihan aktif", u.UnitNumber)
 	}
 	return s.units.Delete(ctx, id)
 }
