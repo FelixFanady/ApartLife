@@ -7,14 +7,13 @@ import { useFeedback } from '@/components/Feedback'
 import { SkeletonAdminTable } from '@/components/Skeleton'
 import { towers } from '@/lib/constants'
 import { createUnitApi, deleteUnitApi, updateUnitApi, type ApiUnit } from '@/lib/api'
-import { useApiInvoices, useApiProfiles, useApiUnits } from '@/lib/hooks'
+import { useApiInvoices, useApiUnits } from '@/lib/hooks'
 
 type TowerFilter = 'all' | 'B1' | 'B2' | 'B3'
 
 export default function Units() {
   const { data: apiUnits, status: loadStatus, reload } = useApiUnits()
   const { data: apiInvoices } = useApiInvoices()
-  const { data: apiResidents } = useApiProfiles({ role: 'resident' })
   const { busy, toast, runWithLock, confirmDelete } = useFeedback()
   const units = apiUnits ?? []
 
@@ -61,14 +60,6 @@ export default function Units() {
     [units, tower, q],
   )
 
-  const occupiedUnitIds = useMemo(() => {
-    const ids = new Set<number>()
-    for (const r of apiResidents ?? []) {
-      if (r.unit_id != null) ids.add(r.unit_id)
-    }
-    return ids
-  }, [apiResidents])
-
   const activeInvoiceUnitIds = useMemo(() => {
     const ids = new Set<number>()
     for (const inv of apiInvoices ?? []) {
@@ -81,7 +72,7 @@ export default function Units() {
 
   const getDeleteBlockReason = useCallback(
     (u: ApiUnit): string | null => {
-      const isOccupied = u.status === 'occupied' || occupiedUnitIds.has(u.id)
+      const isOccupied = u.status === 'occupied'
       const hasActiveBills = activeInvoiceUnitIds.has(u.id)
       if (isOccupied && hasActiveBills) {
         return `Unit ${u.unit_number} tidak dapat dihapus karena masih dihuni dan masih memiliki tagihan aktif.`
@@ -94,7 +85,7 @@ export default function Units() {
       }
       return null
     },
-    [occupiedUnitIds, activeInvoiceUnitIds],
+    [activeInvoiceUnitIds],
   )
 
   const occupied = units.filter((u) => u.status === 'occupied').length

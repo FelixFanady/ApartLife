@@ -121,13 +121,6 @@ func (s *ProfileService) DeleteUnit(ctx context.Context, id int) error {
 		return err
 	}
 	isOccupied := u.Status == domain.UnitOccupied
-	if !isOccupied {
-		residents, err := s.profiles.List(ctx, domain.ProfileFilter{UnitID: &id}, domain.PageRequest{Limit: 1})
-		if err != nil {
-			return err
-		}
-		isOccupied = residents.Total > 0
-	}
 	hasActiveInv, err := s.invoices.HasActiveByUnit(ctx, id)
 	if err != nil {
 		return err

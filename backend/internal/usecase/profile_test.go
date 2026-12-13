@@ -84,14 +84,13 @@ func TestDeleteUnitGuards(t *testing.T) {
 	tests := []struct {
 		name        string
 		unit        domain.Unit
-		residents   int
 		hasActive   bool
 		wantErrKind domain.Kind
 		wantErrMsg  string
 		wantDeleted bool
 	}{
 		{
-			name:        "vacant without residents or active bills succeeds",
+			name:        "vacant without active bills succeeds",
 			unit:        domain.Unit{ID: 1, UnitNumber: "417", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitVacant},
 			wantDeleted: true,
 		},
@@ -100,13 +99,6 @@ func TestDeleteUnitGuards(t *testing.T) {
 			unit:        domain.Unit{ID: 2, UnitNumber: "417", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitOccupied},
 			wantErrKind: domain.KindConflict,
 			wantErrMsg:  "unit 417 tidak dapat dihapus karena masih dihuni",
-		},
-		{
-			name:        "registered resident blocked",
-			unit:        domain.Unit{ID: 3, UnitNumber: "418", TowerBlock: domain.TowerB3, Floor: 5, Status: domain.UnitVacant},
-			residents:   1,
-			wantErrKind: domain.KindConflict,
-			wantErrMsg:  "unit 418 tidak dapat dihapus karena masih dihuni",
 		},
 		{
 			name:        "active invoice blocked",
@@ -127,9 +119,8 @@ func TestDeleteUnitGuards(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			units := &stubUnitRepo{unit: tc.unit}
-			profiles := &stubProfileRepo{total: tc.residents}
 			invoices := &stubInvoiceRepo{hasActive: tc.hasActive}
-			svc := NewProfileService(nil, domain.SystemClock{}, units, profiles, nil, nil, invoices, nil)
+			svc := NewProfileService(nil, domain.SystemClock{}, units, nil, nil, nil, invoices, nil)
 
 			err := svc.DeleteUnit(context.Background(), tc.unit.ID)
 			if tc.wantErrKind != 0 {
